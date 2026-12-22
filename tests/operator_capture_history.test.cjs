@@ -20,7 +20,7 @@ test('older records stay collapsed and separate from verified hours', () => {
   assert.equal(children[1].tag,'details');
   assert.equal(children[1].open,false);
   assert.equal(children[1].children[0].text,'20 older capture records');
-  assert.equal(children[1].children[2].text,'M31: 1 older record');
+  assert.equal(children[1].children[2].text,'M31: 0 of 1 stacks included');
   render(null);
   assert.equal(children.length,0);
 });
@@ -44,7 +44,7 @@ test('target card shows only total verified capture time, without date or frame 
     synced_capture_history: {session_count: 2, latest_session_at: '2026-10-31T23:30:00-07:00',
       total_integration_seconds: 8100, frame_count: 270}});
   assert.equal(labels['hosted-target-quality'], 'Not assessed');
-  assert.equal(labels['hosted-target-history'], 'Total captured: 2h 15m (verified records)');
+  assert.equal(labels['hosted-target-history'], 'Total captured: 2h 15m');
   assert.doesNotMatch(labels['hosted-target-history'], /session|Nov|2026|UTC|frame|270/i);
   render({best_quality: 0, capture_count: 1});
   assert.equal(labels['hosted-target-quality'], '0%');
@@ -59,9 +59,9 @@ test('unknown capture time never falls back to recorded or planned frames, or be
   render({synced_capture_history: {...history, frame_count: null}, planned_subframes: 9000});
   assert.equal(labels['hosted-target-history'], 'Verified capture time unavailable');
   render({synced_capture_history: {...history, latest_session_at: 'malformed', total_integration_seconds: 0}});
-  assert.equal(labels['hosted-target-history'], 'Total captured: 0s (verified records)');
+  assert.equal(labels['hosted-target-history'], 'Total captured: 0s');
   render({synced_capture_history: {...history, total_integration_seconds: 30}});
-  assert.equal(labels['hosted-target-history'], 'Total captured: 30s (verified records)');
+  assert.equal(labels['hosted-target-history'], 'Total captured: 30s');
   for (const seconds of [undefined, NaN, Infinity, -1]) {
     render({synced_capture_history: {...history, total_integration_seconds: seconds}});
     assert.equal(labels['hosted-target-history'], 'Verified capture time unavailable');
@@ -71,9 +71,9 @@ test('unknown capture time never falls back to recorded or planned frames, or be
 test('switching targets clears stale history, including empty, legacy-only and no target', () => {
   const {render, labels, container} = projectRenderer();
   render({synced_capture_history: {session_count: 1, latest_session_at: '2026-10-31T00:00:00Z', total_integration_seconds: 3600}});
-  assert.equal(labels['hosted-target-history'], 'Total captured: 1h (verified records)');
+  assert.equal(labels['hosted-target-history'], 'Total captured: 1h');
   render({synced_capture_history: {session_count: 0, legacy_record_count: 2}, planned_subframes: 500});
-  assert.equal(labels['hosted-target-history'], 'No synced capture records · older stack records only');
+  assert.equal(labels['hosted-target-history'], 'No synced capture records · no confirmed stack time');
   render({synced_capture_history: {session_count: 0, legacy_record_count: 0}});
   assert.equal(labels['hosted-target-history'], 'No synced capture records');
   render({synced_capture_history: null});

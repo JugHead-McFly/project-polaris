@@ -1290,7 +1290,7 @@ const renderTargetProjectContext = (target) => {
   let historyText = "Verified capture time unavailable";
   if (history?.session_count === 0) {
     historyText = "No synced capture records";
-    if (history.legacy_record_count > 0) historyText += " · older stack records only";
+    if (history.legacy_record_count > 0) historyText += " · no confirmed stack time";
   } else if (history?.session_count > 0) {
     const seconds = history.total_integration_seconds;
     if (seconds != null && Number.isFinite(seconds) && seconds >= 0) {
@@ -1298,7 +1298,7 @@ const renderTargetProjectContext = (target) => {
       const minutes = Math.floor((seconds % 3600) / 60);
       const duration = hours ? `${hours}h${minutes ? ` ${minutes}m` : ""}`
         : minutes ? `${minutes}m` : seconds > 0 && seconds < 1 ? "<1s" : `${Math.floor(seconds)}s`;
-      historyText = `Total captured: ${duration} (verified records)`;
+      historyText = `Total captured: ${duration}`;
     }
   }
   setText(
@@ -1325,7 +1325,7 @@ const renderLibraryHistory = (history) => {
     appendTextElement(legacy, "summary", "", `${history.legacy.record_count} older capture records`);
     appendTextElement(legacy, "p", "", history.legacy.basis);
     for (const target of history.legacy.targets || []) {
-      appendTextElement(legacy, "p", "", `${target.object}: ${target.record_count} older record${target.record_count === 1 ? "" : "s"}`);
+      appendTextElement(legacy, "p", "", `${target.object}: ${target.stack_count || 0} of ${target.record_count} stacks included`);
     }
     container.appendChild(legacy);
   }

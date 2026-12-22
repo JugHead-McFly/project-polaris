@@ -153,3 +153,52 @@ def test_hosted_api_serializes_history_and_plans_never_count_as_captures():
         finally:
             provider.close()
         assert flow.plan(client)["backup_target"]["synced_capture_history"]["legacy_record_count"] == 1
+
+
+def reviewed(owner, key="a", digest="b", target="M27", start="2025-01-01T18:00:00"):
+    end = "2025-01-01T23:00:00"
+    return LegacyCapture(user_id=owner, source_key=key * 64, target=target,
+        original_observation_time=end, reported_integration_seconds=7300,
+        evidence_hash="a" * 64, review_flags=["timezone_unconfirmed",
+            {"fits_v1": digest * 64, "seconds": 7200, "start": start, "end": end}])
+
+
+def test_reviewed_fits_counts_once_and_later_raw_takes_priority(db):
+    alice, bob = add_owner(db), add_owner(db)
+    db.add_all([reviewed(alice), reviewed(alice, "b", "c", "NGC6853"),
+                reviewed(alice, "c", "b"), reviewed(alice, "d", "d", "M57", "bad"),
+                reviewed(alice, "e", "e", "M57"), reviewed(alice, "f", "e", "M31")])
+    db.commit()
+    summary = library_summary(db, alice)
+    assert summary["session_count"] == summary["stack_count"] == 1
+    assert summary["targets"][0]["seconds"] == 7200
+    assert summary["targets"][0]["frames"] == 0
+    assert library_summary(db, bob)["session_count"] == 0
+    raw = manifest(1, target="NGC6853")
+    raw["sessions"][0]["captured_at"] = "2025-01-02T03:00:00Z"
+    import_manifest(db, alice, CaptureManifest.model_validate(raw))
+    assert library_summary(db, alice)["stack_count"] == 0
+
+
+def test_combined_time_drives_both_tabs_and_next_plan():
+    from app.services.hosted_collection import collection
+    with workflow() as flow, TestClient(flow.app) as client:
+        assert flow.sync(client, manifest(3)).status_code == 200
+        assert flow.plan(client)["recommended_target"]["object"] == "M27"
+        provider = flow.app.dependency_overrides[get_db]()
+        db = next(provider)
+        try:
+            db.add(reviewed(ALICE))
+            db.commit()
+            for view in ("portfolio", "catalogue"):
+                row = collection(library_summary(db, ALICE), view, query="M27")["items"][0]
+                assert row["total_integration_seconds"] == row["goal_hours"] * 3600 == 18000
+                assert row["stack_seconds"] == 7200
+                assert row["session_count"] == 2
+        finally:
+            provider.close()
+        assert flow.sync(client, manifest(3)).json()["sessions_changed"] == 0
+        after = flow.plan(client)
+        assert after["recommended_target"]["object"] == "M57"
+        assert after["backup_target"]["total_integration_hours"] == 5
+        assert all(b["object"] != "M27" for b in after["schedule"]["blocks"])

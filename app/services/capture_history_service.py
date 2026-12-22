@@ -72,6 +72,16 @@ def library_summary(db, user_id):
         })
         by_filter["captured_seconds"] += row.integration_seconds
         by_filter["captured_frames"] += row.frame_count
+    legacy = legacy_summary(db, user_id, rows)
+    stacks = 0
+    for stack in legacy["targets"]:
+        if not stack.get("stack_count"):
+            continue
+        item = totals.setdefault(stack["object"], {"seconds": 0.0, "frames": 0, "sessions": 0,
+                                                   "filters": {}, "filter_progress": {}})
+        item["seconds"] += stack["stack_seconds"]
+        item["sessions"] += stack["stack_count"]
+        stacks += stack["stack_count"]
     credential = db.get(LibrarySyncCredential, user_id)
     targets = []
     for name, item in sorted(totals.items()):
@@ -81,9 +91,9 @@ def library_summary(db, user_id):
         targets.append({"object": name, **item, "hours": round(item["seconds"] / 3600, 2),
                         "goal_hours": progress["goal_hours"], "remaining_hours": progress["remaining_hours"],
                         "progress_percent": progress["progress_percent"]})
-    return {"basis": "Verified raw exposures; excludes failed frames, calibration and duplicate stacks. Quality has not been graded.",
-            "session_count": len(rows), "last_synced_at": credential.last_synced_at if credential else None,
-            "targets": targets, "legacy": legacy_summary(db, user_id)}
+    return {"basis": "Goals include verified raw exposures and distinct reviewed stacks. Filter and frame counts cover raw exposures only.",
+            "session_count": len(rows) + stacks, "stack_count": stacks, "last_synced_at": credential.last_synced_at if credential else None,
+            "targets": targets, "legacy": legacy}
 
 
 def progress_map(summary):
@@ -104,7 +114,7 @@ def synced_history_for_target(object_name, progress, legacy_targets=None):
     """Presentation only, using the tenant history already loaded by the route.
 
     Each progress entry contains disjoint source sessions. Resolve aliases once
-    per entry, without merging evidence identities or crediting older stacks.
+    per entry, without adding stack metadata a second time.
     None means unavailable; an empty map means a successful read with no records.
     """
     if progress is None:

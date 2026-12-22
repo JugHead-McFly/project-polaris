@@ -2,7 +2,13 @@
 
 The hosted planner now accepts an account-owned compact session ledger. The legacy local captures/session tables remain unavailable to hosted planning. No FITS, thumbnails, NAS paths, or local database are uploaded.
 
-`scripts/sync_nas_capture_history.py` reads verified archive proofs after the newest archive run reports Complete. It groups original successful raw FITS exposures by native session, derives duration from exposure metadata in the filenames, excludes failed frames, calibration, thumbnails, stacked/restacked products and stack-only legacy imports, and deduplicates repeated content hashes. This is recorded exposure time, not a quality grade. Historical sessions lacking raw-frame evidence remain uncounted rather than estimated.
+`scripts/sync_nas_capture_history.py` reads verified archive proofs after the newest archive run reports Complete. It groups original successful raw FITS exposures by native session, derives duration from exposure metadata in the filenames, excludes failed frames, calibration, thumbnails, stacked/restacked products and stack-only legacy imports, and deduplicates repeated content hashes. This is recorded exposure time, not a quality grade. The raw importer never grants stack credit.
+
+## Reviewed historical stacks
+
+An offline review can attach a JSON object to the existing legacy review_flags array. It contains fits_v1 (original FITS SHA-256), seconds (EXPTIME), start (local filename timestamp) and end (matching DATE-OBS). Preserve the original string flags, reported values and import hash. Ordinary legacy imports accept only string flags. Removing the review object reverses credit.
+
+Portfolio, Catalogue and Tonight recalculate from the same account history. A reviewed stack contributes one session and its exposure time, with no inferred frames, filter allocation or quality. Conflicting references to one digest are withheld. For the same catalogue target, the first eligible stack in target and source-key order wins overlapping intervals. Raw sessions take precedence with a conservative 36-hour margin on either side because legacy timezone information is uncertain. This may temporarily exclude distinct nearby sessions. Check original files and timing before attaching any review. Unmatched records receive no credit.
 
 Hosted session identity is unique per account/source session. Repeat syncs update the same row and never add its time again. Sync is additive across sessions; absence from a later manifest does not erase previously recorded imaging. Target aliases such as C20 / C 20 / NGC7000 normalize to the same target. Progress is currently combined across filters, with the breakdown retained in the API; goals remain broad existing planning baselines, not filter-specific quality requirements.
 

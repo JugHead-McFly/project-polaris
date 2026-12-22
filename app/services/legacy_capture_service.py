@@ -3,6 +3,7 @@
 No web upload endpoint is provided. The caller owns the transaction and must
 provide the authenticated tenant context. No filesystem paths or notes are sent.
 """
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -56,10 +57,76 @@ def import_legacy_records(db, user_id, records):
     return {"records_added": len(pending), "records_unchanged": len(records) - len(pending), "verified_hours_added": 0}
 
 
-def legacy_summary(db, user_id):
+def _identity(name):
+    from app.services.deep_sky_catalog import get_entry
+    entry = get_entry(normalize_target(name))
+    return entry["id"] if entry else normalize_target(name)
+
+
+def _proof(row):
+    # Only an offline NAS review can attach an object. Ordinary imports only
+    # accept strings and preserve the hash of the original legacy metadata.
+    proofs = [f for f in row.review_flags if isinstance(f, dict) and "fits_v1" in f]
+    if len(proofs) != 1:
+        return None
+    proof = proofs[0]
+    digest, seconds = proof["fits_v1"], proof.get("seconds")
+    if (not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest)
+            or type(seconds) not in (int, float) or not row.reported_integration_seconds
+            or not 0 < seconds <= min(row.reported_integration_seconds, 604800)
+            or proof.get("end") != row.original_observation_time):
+        return None
+    try:
+        start = datetime.fromisoformat(proof["start"])
+        end = datetime.fromisoformat(proof["end"])
+        if start.tzinfo or end.tzinfo or start >= end:
+            return None
+        return digest, start, max(end, start + timedelta(seconds=seconds)), seconds
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def reviewed_stacks(rows, raw_rows):
+    windows = {}
+    for raw in raw_rows:
+        start = raw.captured_at
+        if start.tzinfo:
+            start = start.astimezone(timezone.utc).replace(tzinfo=None)
+        # Legacy clocks have no zone. Reserve adjacent dates for raw data
+        # even when the two devices disagree about local time.
+        margin = timedelta(hours=36)
+        windows.setdefault(_identity(raw.target), []).append(
+            (start - margin, start + timedelta(seconds=raw.integration_seconds) + margin))
+    # Quarantine conflicting references to the same file regardless of sort
+    # order. Identical references can contribute only once per account.
+    files = {}
+    for row in rows:
+        proof = _proof(row)
+        if proof:
+            digest, start, end, seconds = proof
+            key = (_identity(row.target), start, end, seconds)
+            files.setdefault(digest, {})[key] = row.target
+    for references in files.values():
+        if len(references) != 1:
+            continue
+        ((identity, start, end, seconds), name), = references.items()
+        spans = windows.setdefault(identity, [])
+        if any(start < b and end > a for a, b in spans):
+            continue
+        spans.append((start, end))
+        yield name, seconds
+
+
+def legacy_summary(db, user_id, raw_rows=None):
     rows = db.scalars(select(LegacyCapture).where(LegacyCapture.user_id == user_id).order_by(LegacyCapture.target, LegacyCapture.source_key)).all()
     targets = {}
     for row in rows:
-        targets[row.target] = targets.get(row.target, 0) + 1
-    return {"record_count": len(rows), "basis": "Older stack records; not added to verified imaging time.",
-            "targets": [{"object": name, "record_count": count} for name, count in targets.items()]}
+        item = targets.setdefault(row.target, {"object": row.target, "record_count": 0})
+        item["record_count"] += 1
+    if raw_rows is not None:
+        for name, seconds in reviewed_stacks(rows, raw_rows):
+            item = targets[name]
+            item["stack_seconds"] = item.get("stack_seconds", 0) + seconds
+            item["stack_count"] = item.get("stack_count", 0) + 1
+    return {"record_count": len(rows), "basis": "Only matched, non-overlapping FITS stacks count toward goals.",
+            "targets": list(targets.values())}

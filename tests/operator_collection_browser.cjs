@@ -35,7 +35,7 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
       if (url.pathname === "/capture-history/collection") {
         const match = url.searchParams.get("q") !== "missing";
         const row = {object:"M31",common_name:"Andromeda Galaxy",goal_hours:7,session_count:1,
-          total_integration_seconds:3600,legacy_record_count:1,aliases:["NGC224"],filters:[]};
+          total_integration_seconds:3600,legacy_record_count:2,stack_count:1,stack_seconds:3600,aliases:["NGC224"],filters:[]};
         return route.fulfill({json:{total:match ? 1 : 0,items:match ? [row] : [],sessions:1,seconds:3600}});
       }
       return route.fulfill({json:{}});
@@ -58,6 +58,8 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.getByText(/No matches. Try/).waitFor();
     await page.goBack();
     await grid.locator("summary").click();
+    await grid.getByText(/Includes 1 h from 1 stacked image/).waitFor();
+    await grid.getByText(/1 record excluded/).waitFor();
     await grid.getByText(/NGC224/).waitFor();
     await page.locator("#observer-nav").getByText("Tonight").click();
     await page.locator("#hosted-decision").getByText("Proceed").waitFor();

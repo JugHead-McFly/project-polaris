@@ -45,13 +45,16 @@ function createObserverCollection() {
       article.append(element("strong", duration(seconds) + " / " + row.goal_hours + " h"), progress,
         element("span", seconds >= goal ? "Goal reached" : duration(goal - seconds) + " remaining", "collection-state"));
     } else {
-      article.append(element("span", "No verified time · " + row.goal_hours + " h goal"));
+      article.append(element("span", "No recorded time · " + row.goal_hours + " h goal"));
     }
-    if (row.legacy_record_count) article.append(element("p", row.legacy_record_count +
-      (row.legacy_record_count === 1 ? " older stack" : " older stacks")));
     const details = element("details", "");
     details.append(element("summary", row.session_count ? row.session_count +
       (row.session_count === 1 ? " session" : " sessions") + " · Target details" : "Target details"));
+    if (row.stack_count) details.append(element("p", "Includes " + duration(row.stack_seconds) +
+      " from " + row.stack_count + (row.stack_count === 1 ? " stacked image" : " stacked images")));
+    const excluded = row.legacy_record_count - (row.stack_count || 0);
+    if (excluded > 0) details.append(element("p", excluded +
+      (excluded === 1 ? " record excluded" : " records excluded") + " to avoid unconfirmed or duplicate time."));
     for (const filter of row.filters) {
       details.append(element("p", filter.filter + " · " + filter.captured_frames + " frames · " + duration(filter.captured_seconds)));
     }
@@ -90,7 +93,8 @@ function createObserverCollection() {
       status.textContent = data.total ? (start + 1) + "–" + end + " of " + data.total.toLocaleString() + " targets"
         : query.value || group.value !== "all" ? "No matches. Try a different name or group." : "No captures yet.";
       if (view === "portfolio") byId("collection-label").textContent =
-        data.sessions + (data.sessions === 1 ? " session · " : " sessions · ") + duration(data.seconds) + " verified";
+        (data.sessions - (data.stacks || 0)) + " raw sessions · " +
+        (data.stacks ? data.stacks + " stacks · " : "") + duration(data.seconds) + " total";
       pages.hidden = !start && end >= data.total;
       byId("collection-prev").disabled = !start;
       byId("collection-next").disabled = end >= data.total;
