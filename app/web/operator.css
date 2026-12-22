@@ -5459,3 +5459,37 @@ body.initial-load footer { display: none !important; }
 .filter-progress-note { font-size: 13px; color: var(--muted); }
 
 #hosted-tonight-panel #hosted-setup-card .hosted-target-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Signed-in library uses the same navigation, panels and cards as Tonight. */
+.viewing-collection :is(#hosted-feedback-panel, #hosted-refresh-button, #mobile-refresh-button, .hosted-header-eq-control, #hosted-edit-home-button, #refresh-status, .hosted-footer-metadata) { display: none !important; }
+#observer-collection .collection-controls label { min-width: 0; max-width: 100%; }
+#observer-collection .collection-controls input { width: 100%; }
+#observer-collection .collection-controls :is(input,select) { font-size: 15px; font-weight: 400; }
+#collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+#collection-grid .hosted-schedule-block {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px;
+  background: linear-gradient(135deg, #102531, #091723);
+  overflow-wrap: anywhere;
+}
+.collection-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.collection-heading img { width: 82px; height: 58px; object-fit: contain; }
+#collection-grid :is(h2,p) { margin: 0; }
+#collection-grid p, #collection-status, #observer-collection small { color: var(--muted); font-size: 14px; }
+#collection-grid progress { width: 100%; height: 9px; accent-color: var(--cyan); }
+#collection-grid summary, #observer-collection a { color: var(--cyan); cursor: pointer; }
+#collection-grid details { padding-top: 10px; border-top: 1px solid var(--line); }
+#collection-grid details p { margin-top: 6px; }
+.collection-state { color: var(--green); font-weight: 700; }
+#collection-pages { display: flex; justify-content: space-between; margin-block: 16px; }
+@media(max-width: 440px) {
+  #observer-nav a { padding-inline: 9px; }
+  #observer-collection .collection-controls label { width: 100%; }
+}

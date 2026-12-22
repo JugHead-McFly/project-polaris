@@ -1,9 +1,10 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from app.core.auth import CurrentUser, get_current_user
@@ -18,6 +19,20 @@ router = APIRouter(tags=["Capture history"])
 @router.get("/capture-history")
 def history(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_tenant_db)):
     return library_summary(db, user.user_id)
+
+
+@router.get("/capture-history/collection")
+def read_collection(
+    view: Literal["portfolio", "catalogue"],
+    group: Literal["all", "messier", "galaxy", "cluster", "nebula", "other", "mine"] = "all",
+    q: str = Query("", max_length=100),
+    offset: int = Query(0, ge=0),
+    rig: str = Query("", max_length=80),
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_tenant_db),
+):
+    from app.services.hosted_collection import collection
+    return collection(library_summary(db, user.user_id), view, q, group, offset, rig)
 
 
 @router.post("/capture-history/pair")

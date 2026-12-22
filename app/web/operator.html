@@ -15,6 +15,7 @@
     <script nonce="__SCRIPT_NONCE__">window.POLARIS_AUTH_CONFIG = __POLARIS_AUTH_CONFIG__;</script>
     __SUPABASE_CLIENT_SCRIPT__
     <script defer src="/operator-assets/loading.js?v=__ASSET_VERSION__"></script>
+    <script defer src="/operator-assets/collection.js?v=__ASSET_VERSION__"></script>
     <script defer src="/operator-assets/operator.js?v=__ASSET_VERSION__"></script>
   </head>
   <body id="operator-page" class="initial-load">
@@ -173,6 +174,12 @@
       <a href="/operator/data" data-view-link="data">Data status</a>
     </nav>
 
+    <nav class="app-nav" id="observer-nav" aria-label="Observing" hidden>
+      <a href="/operator">Tonight</a>
+      <a href="/operator/portfolio">Portfolio</a>
+      <a href="/operator/catalogue">Catalogue</a>
+    </nav>
+
     <main class="hosted-account-main" id="hosted-account-main" hidden>
       <section
         class="panel hosted-account-loading"
@@ -308,6 +315,41 @@
         <p class="target-art-preview-geometry-note" role="note">
           Night-path geometry is intentionally absent here because it depends on a real observing location and date. The live target card adds it only when Polaris has verified altitude samples.
         </p>
+      </section>
+
+      <section id="observer-collection" aria-labelledby="collection-title" hidden>
+        <div class="hosted-tonight-heading">
+          <div><p class="eyebrow" id="collection-label"></p>
+            <h1 id="collection-title" tabindex="-1"></h1></div>
+        </div>
+        <div class="panel">
+          <div class="collection-controls">
+            <label>Find a target
+              <input id="collection-query" type="search" maxlength="100" placeholder="M31, Andromeda, NGC 224…" autocomplete="off">
+            </label>
+            <label>Target group
+              <select id="collection-group">
+                <option value="all">All targets</option>
+                <option value="messier">Messier</option>
+                <option value="galaxy">Galaxies</option>
+                <option value="nebula">Nebulae</option>
+                <option value="cluster">Star clusters</option>
+                <option value="mine">In my portfolio</option>
+                <option value="other">Outside deep-sky catalogue</option>
+              </select>
+            </label>
+          </div>
+          <p id="collection-status" role="status"></p>
+          <button type="button" class="account-button" id="collection-retry" hidden>Try again</button>
+          <div id="collection-grid"></div>
+          <div id="collection-pages" hidden>
+            <button type="button" class="account-button" id="collection-prev">Previous</button>
+            <button type="button" class="account-button" id="collection-next">Next</button>
+          </div>
+          <p class="panel-intro">Only verified exposures count toward goals. Older stacks are listed separately.</p>
+          <small>Catalogue data from <a href="https://github.com/mattiaverga/OpenNGC">OpenNGC</a> by Mattia Verga and contributors
+            (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), supplemented by Polaris and SIMBAD.</small>
+        </div>
       </section>
 
       <section class="hosted-tonight" id="hosted-tonight-panel" hidden aria-labelledby="hosted-tonight-title">

@@ -1,0 +1,79 @@
+// Synthetic signed-in shell, with every request intercepted before it reaches the network.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "../app/web");
+const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
+  .replace("__POLARIS_AUTH_CONFIG__", JSON.stringify({mode:"supabase", supabaseUrl:"test", supabasePublishableKey:"test"}))
+  .replace("__SUPABASE_CLIENT_SCRIPT__", "");
+(async () => {
+  const browser = await chromium.launch({executablePath: process.env.CHROME_PATH});
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(4000);
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.addInitScript(() => {
+      window.supabase = {createClient: () => ({auth:{
+        onAuthStateChange() {}, getSession: async () => ({data:{session:{user:{id:"fake"},access_token:"fake"}}}),
+        signOut: async () => {},
+      }})};
+    });
+    let plans = 0;
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.pathname.startsWith("/operator-assets/")) {
+        return route.fulfill({path:path.join(root, url.pathname.slice(17))});
+      }
+      if (url.pathname.startsWith("/operator")) return route.fulfill({contentType:"text/html",body:html});
+      if (url.pathname === "/observatories") return route.fulfill({json:[{name:"Test site"}]});
+      if (url.pathname === "/tonight") {
+        plans++;
+        return route.fulfill({json:{schedule:{decision:"Proceed", blocks:[]}}});
+      }
+      if (url.pathname === "/capture-history/collection") {
+        const match = url.searchParams.get("q") !== "missing";
+        const row = {object:"M31",common_name:"Andromeda Galaxy",goal_hours:7,session_count:1,
+          total_integration_seconds:3600,legacy_record_count:1,aliases:["NGC224"],filters:[]};
+        return route.fulfill({json:{total:match ? 1 : 0,items:match ? [row] : [],sessions:1,seconds:3600}});
+      }
+      return route.fulfill({json:{}});
+    });
+    await page.goto("http://localhost/operator/portfolio");
+    const grid = page.locator("#collection-grid");
+    await grid.getByText("Andromeda Galaxy").waitFor();
+    assert.equal(plans, 0);
+    assert.match(await grid.innerText(), /6 h remaining/);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({width,height:850});
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert(await page.evaluate(() => {
+        const nav = document.querySelector("#observer-nav");
+        return nav.scrollWidth <= nav.clientWidth;
+      }));
+    }
+    await page.locator("#observer-nav").getByText("Catalogue").click();
+    await page.locator("#collection-query").fill("missing");
+    await page.getByText(/No matches. Try/).waitFor();
+    await page.goBack();
+    await grid.locator("summary").click();
+    await grid.getByText(/NGC224/).waitFor();
+    await page.locator("#observer-nav").getByText("Tonight").click();
+    await page.locator("#hosted-decision").getByText("Proceed").waitFor();
+    await page.locator("#observer-nav").getByText("Portfolio").click();
+    await grid.locator("summary").waitFor();
+    await page.locator("#observer-nav").getByText("Tonight").click();
+    assert.equal(plans, 1);
+    await page.goto("http://localhost/operator/catalogue");
+    await grid.locator("summary").waitFor();
+    assert.equal(plans, 1);
+    await page.locator("#mobile-account-menu-button").click();
+    await page.locator("#sign-out-button").click();
+    await page.locator("#auth-gate").waitFor();
+    assert.equal(await grid.innerText(), "");
+    assert.equal(await page.locator("#observer-nav").isVisible(), false);
+    assert.deepEqual(errors, []);
+    console.log("Portfolio and Catalogue browser checks passed");
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -182,3 +182,50 @@ def test_recorded_goal_applies_completed_target_penalty():
                                      capture_progress={"C 20": {"seconds": 33000}})
     assert empty["planner_score"] - complete["planner_score"] == 75
     assert "reached" in complete["selection_reason"]
+
+
+def test_observer_collection_aliases_filters_and_account_boundary(db):
+    from types import SimpleNamespace
+    from app.core.auth import get_current_user
+    from app.database.database import get_tenant_db
+    from app.services.hosted_collection import collection
+
+    alice, bob = owner(db), owner(db)
+    data = manifest(3600)
+    first = data.sessions[0].model_copy(update={"target": "M31"})
+    data.sessions = [first, first.model_copy(update={
+        "source_key": "2"*64, "target": "NGC224", "evidence_hash": "b"*64,
+    })]
+    import_manifest(db, alice, data)
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_tenant_db] = lambda: db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(user_id=alice)
+    with TestClient(app) as client:
+        url = "/capture-history/collection"
+        portfolio = client.get(url, params={"view": "portfolio", "q": "Andromeda"}).json()
+        assert portfolio["total"] == 1
+        item = portfolio["items"][0]
+        assert item["object"] == "M31"
+        assert item["total_integration_seconds"] == 7200
+        assert item["filters"][0]["captured_seconds"] == 7200
+        catalog = client.get(url, params={"view": "catalogue", "q": "NGC 224", "group": "messier"}).json()
+        assert catalog["items"][0] == item
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(user_id=bob)
+        assert client.get(url + "?view=portfolio").json()["total"] == 0
+        assert client.get(url + "?view=catalogue&group=mine").json()["total"] == 0
+        assert client.get(url + "?view=catalogue&offset=-1").status_code == 422
+        from app.data.rig_profiles import get_rig_profile
+        from app.data.targets import get_target_angular_size
+        params = {"view": "catalogue", "q": "NGC 7000", "rig": "dwarf-mini"}
+        c20 = client.get(url, params=params).json()["items"][0]
+        assert c20["object"] == "C 20"
+        rig = get_rig_profile("dwarf-mini")
+        assert c20["fit"] == rig.assess_target_fit(*get_target_angular_size("C 20")).fits
+
+    summary = library_summary(db, bob)
+    summary["legacy"]["targets"] = [{"object": "M31", "record_count": 2}]
+    row = collection(summary, "portfolio")["items"][0]
+    assert row["legacy_record_count"] == 2
+    assert row["total_integration_seconds"] is None
+    assert row["session_count"] == 0

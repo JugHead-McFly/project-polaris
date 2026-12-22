@@ -28,6 +28,7 @@ ASSET_FILES = (
     WEB_DIRECTORY / "polaris-north-star.png",
     WEB_DIRECTORY / "operator.css",
     WEB_DIRECTORY / "operator.js",
+    WEB_DIRECTORY / "collection.js",
     WEB_DIRECTORY / "loading.js",
     WEB_DIRECTORY / "leaflet.css",
     WEB_DIRECTORY / "leaflet.js",
@@ -158,6 +159,11 @@ def _find_preview_path(
 )
 @router.get(
     "/operator/quality",
+    response_class=HTMLResponse,
+    include_in_schema=False,
+)
+@router.get(
+    "/operator/catalogue",
     response_class=HTMLResponse,
     include_in_schema=False,
 )

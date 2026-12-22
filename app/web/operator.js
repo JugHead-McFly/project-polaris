@@ -146,9 +146,12 @@ const setMobileHeaderMenu = (open) => {
   );
 };
 
+const observerCollection = createObserverCollection();
+const collectionPath = () => ["/operator/portfolio", "/operator/catalogue"].includes(location.pathname);
+
 const alignHostedNavigation = () => {
   const hostedPath = window.location.pathname.replace(/\/$/, "") || "/operator";
-  if (hostedPath !== "/operator") {
+  if (hostedPath !== "/operator" && !collectionPath()) {
     window.history.replaceState({}, "", "/operator");
   }
   document.title = "Project Polaris — Night Operations";
@@ -169,6 +172,7 @@ const setHostedShell = (signedIn) => {
   byId("eq-mode-checkbox").closest(".tracking-mode-control").hidden = usesHostedAuth || signedIn;
   document.querySelector(".readonly-badge").hidden = usesHostedAuth || signedIn;
   if (!signedIn) {
+    observerCollection.hide();
     dismissLoading();
     setMobileHeaderMenu(false);
     byId("hosted-feedback-panel").hidden = true;
@@ -323,6 +327,7 @@ const showHostedAccountLoading = (message = "") => {
   byId("target-art-preview").hidden = true;
   document.body.classList.remove("target-art-preview-mode");
   byId("hosted-account-panel").hidden = true;
+  observerCollection.hide();
   byId("hosted-tonight-panel").hidden = true;
   byId("hosted-ready-panel").hidden = true;
   byId("hosted-account-loading").hidden = false;
@@ -340,6 +345,7 @@ const showHostedAccountSetup = (message = "") => {
   document.body.classList.remove("target-art-preview-mode");
   byId("hosted-account-loading").hidden = true;
   byId("hosted-account-retry").hidden = true;
+  observerCollection.hide();
   byId("hosted-tonight-panel").hidden = true;
   byId("hosted-ready-panel").hidden = true;
   byId("hosted-account-panel").hidden = false;
@@ -354,6 +360,7 @@ const showHostedReadyHandoff = () => {
   byId("hosted-account-loading").hidden = true;
   byId("hosted-account-retry").hidden = true;
   byId("hosted-account-panel").hidden = true;
+  observerCollection.hide();
   byId("hosted-tonight-panel").hidden = true;
   byId("hosted-ready-panel").hidden = false;
   setAuthMessage("", "hosted-account-message");
@@ -367,7 +374,8 @@ const showHostedTonight = () => {
   byId("hosted-account-retry").hidden = true;
   byId("hosted-account-panel").hidden = true;
   byId("hosted-ready-panel").hidden = true;
-  byId("hosted-tonight-panel").hidden = false;
+  if (collectionPath()) window.history.replaceState({}, "", "/operator");
+  observerCollection.show("/operator");
   setAuthMessage("", "hosted-account-message");
 };
 
@@ -377,6 +385,7 @@ const showTargetArtPreview = () => {
   byId("hosted-account-retry").hidden = true;
   byId("hosted-account-panel").hidden = true;
   byId("hosted-ready-panel").hidden = true;
+  observerCollection.hide();
   byId("hosted-tonight-panel").hidden = true;
   byId("target-art-preview").hidden = false;
   byId("hosted-feedback-panel").hidden = true;
@@ -1568,7 +1577,13 @@ const loadHostedAccount = async () => {
       "hosted-account-intro",
       "Update the location Polaris uses for your nightly recommendations.",
     );
-    await loadHostedTonight();
+    if (collectionPath()) {
+      dismissLoading();
+      byId("hosted-account-loading").hidden = true;
+      observerCollection.show(location.pathname);
+    } else {
+      await loadHostedTonight();
+    }
   } else {
     showHostedAccountSetup();
   }
