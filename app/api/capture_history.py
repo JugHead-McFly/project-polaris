@@ -27,6 +27,13 @@ def read_sessions(user: CurrentUser = Depends(get_current_user), db: Session = D
     return JSONResponse(session_history(db, user.user_id), headers={"Cache-Control": "private, no-store"})
 
 
+@router.get("/capture-history/quality")
+def read_quality(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_tenant_db)):
+    from app.services.hosted_history import session_history
+    return JSONResponse(session_history(db, user.user_id, quality=True),
+                        headers={"Cache-Control": "private, no-store"})
+
+
 @router.get("/capture-history/collection")
 def read_collection(
     view: Literal["portfolio", "catalogue"],

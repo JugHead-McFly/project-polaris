@@ -35,6 +35,14 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
         plans++;
         return route.fulfill({json:{schedule:{decision:"Proceed", blocks:[]}}});
       }
+      if (url.pathname === "/capture-history/quality") {
+        const quality = {quality_score:85,confidence:"high",star_sample_count:50,advice:"Review focus.",
+          median_fwhm:1.9,sharpness_points:26,roundness_points:21,signal_points:19,uniformity_points:10,clipping_points:9};
+        const stack = {object:"M31",kind:"stack",night:"2026-06-01",start:"2026-06-01T20:30:00",seconds:3600,quality};
+        return route.fulfill({json:{targets:{M31:{object:"M31",common_name:"Andromeda Galaxy",aliases:["NGC224"]},
+          M57:{object:"M57",aliases:[]}},items:[stack,{...stack,night:"2026-05-25",quality:{...quality,quality_score:91}},
+          {object:"M57",kind:"raw"}]}});
+      }
       if (url.pathname === "/capture-history/sessions") {
         const session = {object:"M31",night:"2026-10-06",start:"2026-10-07T01:30:00",
           kind:"raw",seconds:3600,frames:120,filter:"Astro",camera:"TELE",exposure:"30",gain:"60"};
@@ -103,6 +111,28 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.reload();
     await grid.getByText("Night of Oct 6, 2026").waitFor();
     assert.equal(plans,1);
+    await page.locator("#observer-nav").getByText("Quality").click();
+    await grid.getByText(/85 . 100/).waitFor();
+    assert.match(await grid.innerText(), /Best 91/);
+    await grid.locator("summary").first().click();
+    await grid.getByText("Review focus.").first().waitFor();
+    assert.equal(await grid.locator(".quality-component:visible").count(), 5);
+    await grid.getByLabel("About Sharpness").first().click();
+    await page.locator("#quality-info-close").click();
+    const writes = [];
+    page.on("request", r => { if (r.method() !== "GET") writes.push(r.method()); });
+    await grid.locator("input[type=file]").first().setInputFiles({name:"finished.png",mimeType:"image/png",
+      buffer:fs.readFileSync(path.join(root,"polaris-north-star.png"))});
+    await grid.locator(".finished-preview img").waitFor();
+    assert.match(await grid.innerText(), /85 . 100/);
+    assert.deepEqual(writes, []);
+    await grid.getByText("Remove preview").click();
+    await page.selectOption("#assessment-filter","pending");
+    assert.equal(await grid.locator("article").count(),1);
+    await grid.getByText("Not scored").waitFor();
+    await page.reload();
+    await grid.getByText(/85 . 100/).waitFor();
+    assert.equal(plans,1);
     await page.locator("#mobile-account-menu-button").click();
     await page.locator("#sign-out-button").click();
     await page.locator("#auth-gate").waitFor();
@@ -112,6 +142,6 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.reload();
     await page.locator("#sign-in-form").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Portfolio, Catalogue and History browser checks passed");
+    console.log("Portfolio, Catalogue, History and Quality browser checks passed");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

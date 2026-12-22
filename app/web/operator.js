@@ -146,7 +146,7 @@ const setMobileHeaderMenu = (open) => {
 };
 
 const observerCollection = createObserverCollection();
-const collectionPath = () => ["/operator/portfolio", "/operator/catalogue", "/operator/history"].includes(location.pathname);
+const collectionPath = () => ["/operator/portfolio", "/operator/catalogue", "/operator/history", "/operator/quality"].includes(location.pathname);
 
 const alignHostedNavigation = () => {
   const hostedPath = window.location.pathname.replace(/\/$/, "") || "/operator";
@@ -3115,6 +3115,49 @@ const renderPortfolio = (data) => {
   });
 };
 
+const appendStackComponents = (componentGrid, components) => {
+  appendQualityComponent(
+    componentGrid,
+    "Sharpness",
+    `${displayMeasuredNumber(components.median_fwhm)} px FWHM`,
+    components.sharpness_points,
+    30,
+    "sharpness",
+  );
+  appendQualityComponent(
+    componentGrid,
+    "Star roundness",
+    displayMeasuredNumber(components.median_roundness),
+    components.roundness_points,
+    25,
+    "roundness",
+  );
+  appendQualityComponent(
+    componentGrid,
+    "Star signal-to-noise",
+    displayMeasuredNumber(components.median_star_snr),
+    components.signal_points,
+    20,
+    "signal",
+  );
+  appendQualityComponent(
+    componentGrid,
+    "Background gradient",
+    displayFractionPercent(components.background_gradient),
+    components.uniformity_points,
+    15,
+    "uniformity",
+  );
+  appendQualityComponent(
+    componentGrid,
+    "Clipped pixels",
+    displayFractionPercent(components.clipped_pixel_fraction),
+    components.clipping_points,
+    10,
+    "clipping",
+  );
+};
+
 const renderQualityByTarget = (data) => {
   const container = byId("quality-targets");
   container.replaceChildren();
@@ -3339,46 +3382,7 @@ const renderQualityByTarget = (data) => {
           "Quality v2",
           `${components.profile_label} · ${components.confidence} confidence`,
         );
-        appendQualityComponent(
-          componentGrid,
-          "Sharpness",
-          `${displayMeasuredNumber(components.median_fwhm)} px FWHM`,
-          components.sharpness_points,
-          30,
-          "sharpness",
-        );
-        appendQualityComponent(
-          componentGrid,
-          "Star roundness",
-          displayMeasuredNumber(components.median_roundness),
-          components.roundness_points,
-          25,
-          "roundness",
-        );
-        appendQualityComponent(
-          componentGrid,
-          "Star signal-to-noise",
-          displayMeasuredNumber(components.median_star_snr),
-          components.signal_points,
-          20,
-          "signal",
-        );
-        appendQualityComponent(
-          componentGrid,
-          "Background gradient",
-          displayFractionPercent(components.background_gradient),
-          components.uniformity_points,
-          15,
-          "uniformity",
-        );
-        appendQualityComponent(
-          componentGrid,
-          "Clipped pixels",
-          displayFractionPercent(components.clipped_pixel_fraction),
-          components.clipping_points,
-          10,
-          "clipping",
-        );
+        appendStackComponents(componentGrid, components);
         appendQualityDiagnostic(
           componentGrid,
           "Stars detected",

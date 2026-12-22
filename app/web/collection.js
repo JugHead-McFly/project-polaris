@@ -128,6 +128,131 @@ function createObserverCollection() {
     byId("collection-next").disabled = end >= rows.length;
   }
 
+  const assessment = byId("assessment-filter");
+  const previews = new Map();
+
+  function addPreview(article, name) {
+    const input = element("input", "");
+    input.type = "file";
+    input.hidden = true;
+    input.accept = "image/jpeg,image/png,image/webp";
+    const button = element("button", "Preview finished image", "account-button");
+    button.type = "button";
+    button.addEventListener("click", () => input.click());
+    const figure = element("div", "", "finished-preview");
+    const message = element("p", "");
+    message.setAttribute("role", "status");
+    function clear() {
+      if (previews.has(name)) URL.revokeObjectURL(previews.get(name));
+      previews.delete(name);
+      input.value = "";
+      figure.replaceChildren();
+      button.hidden = false;
+      message.textContent = "";
+    }
+    function showPreview(url) {
+      const image = element("img", "");
+      image.alt = name + " finished image preview";
+      image.onerror = () => {
+        if (previews.get(name) !== url) return;
+        clear();
+        message.textContent = "Image could not be opened. Try a JPEG, PNG or WebP.";
+      };
+      image.src = url;
+      const remove = element("button", "Remove preview", "account-button");
+      remove.type = "button";
+      remove.addEventListener("click", clear);
+      figure.replaceChildren(image, remove);
+      button.hidden = true;
+    }
+    input.addEventListener("change", () => {
+      const file = input.files[0];
+      if (!file) return;
+      clear();
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        message.textContent = "Choose a JPEG, PNG or WebP export.";
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      previews.set(name, url);
+      showPreview(url);
+    });
+    if (previews.has(name)) showPreview(previews.get(name));
+    article.append(figure, input, button, message);
+  }
+
+  function qualityCard({target, stacks, scored}) {
+    const article = element("article", "", "hosted-schedule-block stack-card");
+    const header = element("div", "", "collection-heading");
+    const title = element("div", "");
+    title.append(element("h2", target.object));
+    if (target.common_name && target.common_name !== target.object) title.append(element("strong", target.common_name));
+    header.append(title, buildTargetIllustrationSvg(target));
+    article.append(header);
+    if (scored.length) {
+      const latest = scored[0];
+      const score = latest.quality.quality_score;
+      const best = Math.max(...scored.map(s => s.quality.quality_score));
+      article.append(element("strong", score + " / 100 \u00b7 " + qualityInterpretation(score)),
+        element("p", "Last scored " + dateLabel(latest.night) + " \u00b7 " + duration(latest.seconds) +
+          (scored.length > 1 ? " \u00b7 Best " + best + "/100" : "")));
+      const progress = element("progress", "");
+      progress.max = 100;
+      progress.value = score;
+      progress.setAttribute("aria-label", target.object + " latest stack quality");
+      article.append(progress);
+    } else {
+      article.append(element("strong", "Not scored"),
+        element("p", stacks[0]?.quality?.advice || (stacks.length ?
+          "Stack measurements unavailable." : "No analyzed stack is linked to this target.")));
+    }
+    for (const stack of stacks) {
+      const c = stack.quality;
+      if (!c || c.quality_score == null && !scored.length) continue;
+      const details = element("details", "");
+      details.append(element("summary", dateLabel(stack.night) + " \u00b7 " +
+        (c.quality_score == null ? "Not scored" : c.quality_score + "/100 \u00b7 Score details")));
+      details.append(element("p", c.advice));
+      if (c.quality_score != null) {
+        details.append(element("p", c.star_sample_count + " stars \u00b7 " + c.confidence + " confidence"));
+        const components = element("div", "", "quality-component-grid");
+        appendStackComponents(components, c);
+        details.append(components);
+      }
+      article.append(details);
+    }
+    addPreview(article, target.object);
+    return article;
+  }
+
+  function renderQuality(start = 0) {
+    if (!sessions) return;
+    const key = value => value.toLowerCase().replace(/[\s-]/g, "");
+    const search = key(query.value);
+    const targets = new Map(Object.values(sessions.targets).map(target =>
+      [target.object, {target, stacks:[], scored:[]}]));
+    for (const row of sessions.items) {
+      if (row.kind !== "stack") continue;
+      const item = targets.get(row.object);
+      item.stacks.push(row);
+      if (row.quality?.quality_score != null) item.scored.push(row);
+    }
+    const rows = [...targets.values()].filter(({target, scored}) =>
+      (!assessment.value || assessment.value === (scored.length ? "scored" : "pending")) &&
+      (!search || [target.object, target.common_name, ...target.aliases].some(n => n && key(n).includes(search))));
+    rows.sort((a,b) => (b.scored[0]?.start || "").localeCompare(a.scored[0]?.start || ""));
+    const count = rows.reduce((sum, r) => sum + r.scored.length, 0);
+    byId("collection-label").textContent = count + (count === 1 ? " scored stack" : " scored stacks") + " \u00b7 Quality v2";
+    offset = start;
+    const end = Math.min(start + 24, rows.length);
+    grid.replaceChildren(...rows.slice(start, end).map(qualityCard));
+    status.textContent = rows.length ? (start + 1) + "\u2013" + end + " of " + rows.length + " targets" :
+      targets.size ? "No matches. Try another target or assessment." : "No captures yet.";
+    pages.hidden = !start && end >= rows.length;
+    byId("collection-prev").disabled = !start;
+    byId("collection-next").disabled = end >= rows.length;
+  }
+
   function cancel() {
     clearTimeout(timer);
     request?.abort();
@@ -138,18 +263,25 @@ function createObserverCollection() {
 
   async function load(start = 0) {
     cancel();
+    if (view === "quality" && sessions) return renderQuality(start);
     if (view === "history" && sessions) return renderSessions(start);
     const controller = request = new AbortController();
     const params = new URLSearchParams({view, offset: start, q: query.value.trim(),
       group: group.value, rig: hostedObservatory?.rig_profile_key || ""});
     status.textContent = view === "history" ? "Loading captures..." : "Loading targets...";
     try {
-      const response = await apiFetch(view === "history" ? "/capture-history/sessions" : "/capture-history/collection?" + params, {
+      const url = view === "history" ? "/capture-history/sessions" :
+        view === "quality" ? "/capture-history/quality" : "/capture-history/collection?" + params;
+      const response = await apiFetch(url, {
         signal: controller.signal, cache: "no-store",
       });
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (controller.signal.aborted) return;
+      if (view === "quality") {
+        sessions = data;
+        return renderQuality();
+      }
       if (view === "history") {
         sessions = data;
         const nights = new Set(data.items.map(row => row.night));
@@ -179,6 +311,9 @@ function createObserverCollection() {
   function hide() {
     cancel();
     sessions = null;
+    for (const url of previews.values()) URL.revokeObjectURL(url);
+    previews.clear();
+    assessment.value = "";
     night.replaceChildren();
     filter.replaceChildren();
     kind.value = "";
@@ -214,7 +349,9 @@ function createObserverCollection() {
     skip.textContent = "Skip to " + label;
     byId("collection-title").textContent = label;
     byId("collection-label").textContent = view === "portfolio" ? "My captures" : "Deep sky";
-    byId("collection-group-label").hidden = view === "history";
+    byId("collection-group-label").hidden = view === "history" || view === "quality";
+    assessment.parentElement.hidden = byId("quality-guide").hidden = view !== "quality";
+    if (view === "quality") byId("collection-label").textContent = "Stack quality";
     for (const select of [night, kind, filter]) select.parentElement.hidden = view !== "history";
     if (view === "history") byId("collection-label").textContent = "Capture log";
     group.querySelector('[value="mine"]').hidden = view === "portfolio";
@@ -238,6 +375,7 @@ function createObserverCollection() {
     if (!nav.hidden && [...nav.querySelectorAll("a")].some(link => link.pathname === location.pathname)) navigate(location.pathname);
   });
   query.addEventListener("input", () => {
+    if (view === "quality") return renderQuality();
     if (view === "history") return renderSessions();
     cancel();
     timer = setTimeout(() => load(), 250);
@@ -247,6 +385,7 @@ function createObserverCollection() {
     if (filter.disabled) filter.value = "";
     renderSessions();
   });
+  assessment.addEventListener("change", () => renderQuality());
   group.addEventListener("change", () => load());
   retry.addEventListener("click", () => load());
   for (const [id, delta] of [["collection-prev", -24], ["collection-next", 24]]) {

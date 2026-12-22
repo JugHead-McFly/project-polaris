@@ -1,5 +1,6 @@
 """Account history for the hosted DWARF importer. Never expose file paths or proof IDs."""
 from datetime import timedelta, timezone
+import math
 import re
 from zoneinfo import ZoneInfo
 
@@ -16,7 +17,26 @@ from app.services.target_art_library_service import resolve_target_artwork
 SITE_ZONE = ZoneInfo("America/Phoenix")
 
 
-def session_history(db, user_id):
+def stack_quality(row):
+    # Measurements belong to the reviewed FITS file, never the whole target.
+    from app.services.capture_analysis_service import (
+        build_quality_improvement_recommendation_v2, calculate_quality_components_v2,
+    )
+    proof = next(f for f in row.review_flags if isinstance(f, dict) and "fits_v1" in f)
+    metrics = proof.get("dwarf_mini_v2")
+    keys = ("star_sample_count", "median_fwhm", "median_roundness", "median_star_snr",
+            "background_gradient", "clipped_pixel_fraction")
+    if not isinstance(metrics, dict) or any(
+        k not in metrics or (metrics[k] is not None and
+            (type(metrics[k]) not in (int, float) or not math.isfinite(metrics[k]))) for k in keys
+    ):
+        return None
+    components = calculate_quality_components_v2(object_name=row.target, telescope="DWARF mini",
+        **{k: metrics[k] for k in keys})
+    return dict(components, advice=build_quality_improvement_recommendation_v2(components))
+
+
+def session_history(db, user_id, *, quality=False):
     raw = db.scalars(select(HostedCaptureSession).where(
         HostedCaptureSession.user_id == user_id).order_by(HostedCaptureSession.source_key)).all()
     legacy = db.scalars(select(LegacyCapture).where(
@@ -46,6 +66,6 @@ def session_history(db, user_id):
             filter=row.filter_name, camera=settings[1] if settings else None,
             exposure=settings[2] if settings else None, gain=settings[3] if settings else None)
     for row, start, seconds in reviewed_stacks(legacy, raw):
-        add(row.target, start, seconds, kind="stack")
+        add(row.target, start, seconds, kind="stack", **({"quality": stack_quality(row)} if quality else {}))
     items.sort(key=lambda item: item["start"], reverse=True)
     return {"items": items, "targets": targets}

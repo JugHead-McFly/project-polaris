@@ -196,6 +196,28 @@ def test_timeline_uses_observing_night_and_only_credited_stacks(db):
     assert stack["seconds"] + raw["seconds"] == library_summary(db, alice)["targets"][0]["seconds"]
 
 
+def test_quality_uses_only_reviewed_fits_measurements(db):
+    from app.services.hosted_history import session_history
+    alice, bob = add_owner(db), add_owner(db)
+    row = reviewed(alice)
+    metrics = dict(star_sample_count=50, median_fwhm=1.8, median_roundness=.08,
+                   median_star_snr=51, background_gradient=.04, clipped_pixel_fraction=0)
+    row.review_flags[1]["dwarf_mini_v2"] = metrics
+    planet = reviewed(alice, "c", "d", "Jupiter")
+    planet.review_flags[1]["dwarf_mini_v2"] = metrics
+    db.add_all([row, planet, reviewed(alice, "e", "f", "M31")])
+    db.commit()
+    data = session_history(db, alice, quality=True)
+    by_target = {i["object"]: i["quality"] for i in data["items"]}
+    assert by_target["M27"]["quality_score"] == 100
+    assert by_target["Jupiter"]["quality_score"] is None
+    assert by_target["M31"] is None
+    assert "fits_v1" not in str(data)
+    assert session_history(db, bob, quality=True)["items"] == []
+    assert all("quality" not in i for i in session_history(db, alice)["items"])
+    assert sum(r["seconds"] for r in library_summary(db, alice)["targets"]) == 21600
+
+
 def test_combined_time_drives_both_tabs_and_next_plan():
     from app.services.hosted_collection import collection
     with workflow() as flow, TestClient(flow.app) as client:

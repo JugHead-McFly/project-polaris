@@ -175,6 +175,7 @@
       <a href="/operator/portfolio">Portfolio</a>
       <a href="/operator/catalogue">Catalogue</a>
       <a href="/operator/history">History</a>
+      <a href="/operator/quality">Quality</a>
     </nav>
 
     <main class="hosted-account-main" id="hosted-account-main" hidden>
@@ -333,6 +334,13 @@
                 <option value="other">Outside deep-sky catalogue</option>
               </select>
             </label>
+            <label hidden>Assessment
+              <select id="assessment-filter">
+                <option value="">All targets</option>
+                <option value="scored">Scored stacks</option>
+                <option value="pending">No score yet</option>
+              </select>
+            </label>
             <label hidden>Observing night
               <select id="session-night"></select>
             </label>
@@ -347,6 +355,7 @@
               <select id="session-filter"></select>
             </label>
           </div>
+          <p id="quality-guide" class="panel-intro" hidden>Scores describe individual telescope stacks. Compare the same target across nights. A finished image preview stays in this tab and does not affect the score.</p>
           <p id="collection-status" role="status"></p>
           <button type="button" class="account-button" id="collection-retry" hidden>Try again</button>
           <div id="collection-grid"></div>
