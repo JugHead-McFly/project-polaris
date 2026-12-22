@@ -241,3 +241,65 @@ def test_observer_collection_aliases_filters_and_account_boundary(db):
     assert row["legacy_record_count"] == 2
     assert row["total_integration_seconds"] is None
     assert row["session_count"] == 0
+
+
+def test_private_preview_sync_and_local_deduplication(db, tmp_path):
+    import os
+    from io import BytesIO
+    from types import SimpleNamespace
+    from PIL import Image
+    from app.core.auth import get_current_user
+    from app.database.database import get_tenant_db
+    from scripts.sync_nas_capture_history import sync_finished
+
+    alice, bob = owner(db), owner(db)
+    token = "test-preview"
+    db.add(LibrarySyncCredential(user_id=alice, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+        expires_at=datetime.now(timezone.utc)+timedelta(days=1)))
+    db.commit()
+    import_manifest(db, alice, manifest())
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = app.dependency_overrides[get_tenant_db] = lambda: db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(user_id=alice)
+    client = TestClient(app)
+    auth = {"Authorization": "Bearer " + token, "Content-Type": "image/jpeg"}
+    url = f"/capture-sync/{alice}/finished/C20"
+    assert client.post(url).status_code == 401
+    assert client.post(url, headers=auth, content=b"bad").status_code == 422
+    assert client.post(url, headers=auth, content=b"x"*1500001).status_code == 413
+    assert client.post(url.replace(str(alice), str(bob)), headers=auth).status_code == 401
+    file = tmp_path / "NGC7000.jpg"
+    original = Image.new("RGB",(2000,1000), "red")
+    exif = original.getexif()
+    exif[270] = "sensitive"
+    original.save(file, exif=exif)
+    credential = {"user_id":str(alice),"token":token}
+    def send(url, content, headers, **kwargs):
+        assert b"sensitive" not in content
+        assert kwargs["follow_redirects"] is False
+        return client.post("/capture-sync/" + url.split("/capture-sync/")[1],content=content,headers=headers)
+    with patch("scripts.sync_nas_capture_history.httpx.post",side_effect=send) as post:
+        assert sync_finished(tmp_path,tmp_path,credential)["deferred"] == 1
+        os.utime(file,(100,100))
+        result = sync_finished(tmp_path,tmp_path,credential)
+        assert result["uploaded"] == 1, result
+        assert sync_finished(tmp_path,tmp_path,credential)["unchanged"] == 1
+        assert post.call_count == 1
+        Image.new("RGB",(100,60),"blue").save(file)
+        os.utime(file,(200,200))
+        result = sync_finished(tmp_path,tmp_path,credential)
+        assert result["uploaded"] == 1, result
+        (tmp_path/"NGC7000.png").write_bytes(file.read_bytes())
+        assert sync_finished(tmp_path,tmp_path,credential)["issues"]
+    index = "/capture-history/finished"
+    names = client.get(index).json()
+    assert len(names) == 1
+    path = index + "/" + names[0]
+    image = client.get(path)
+    assert "no-store" in image.headers["cache-control"]
+    assert Image.open(BytesIO(image.content)).size == (100,60)
+    assert library_summary(db,alice)["session_count"] == 1
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(user_id=bob)
+    assert client.get(index).json() == []
+    assert client.get(path).status_code == 404

@@ -35,6 +35,7 @@ function createObserverCollection() {
     const description = [row.object_type, row.constellation,
       row.fit == null ? "" : row.fit ? "Fits one frame" : "Larger than one frame"].filter(Boolean);
     if (description.length) article.append(element("p", description.join(" · ")));
+    if (view === "portfolio") addFinished(article, row.object);
     const seconds = row.total_integration_seconds;
     const goal = row.goal_hours * 3600;
     if (row.session_count && seconds != null) {
@@ -85,6 +86,7 @@ function createObserverCollection() {
     const time = (hour % 12 || 12) + row.start.slice(13, 16) + (hour < 12 ? " AM" : " PM");
     article.append(element("p", dateLabel(row.start.slice(0, 10)) + " \u00b7 " + time), heading,
       element("strong", duration(row.seconds) + " integration", "collection-state"));
+    addFinished(article, row.object);
     if (row.kind === "stack") {
       article.append(element("p", "Reviewed FITS stack"));
     } else {
@@ -129,56 +131,50 @@ function createObserverCollection() {
   }
 
   const assessment = byId("assessment-filter");
-  const previews = new Map();
+  let finished = new Set();
+  const images = new Map();
+  const viewer = byId("finished-viewer");
+  const fullImage = byId("finished-image");
+  byId("finished-close").addEventListener("click", () => viewer.close());
+  viewer.addEventListener("close", () => fullImage.removeAttribute("src"));
 
-  function addPreview(article, name) {
-    const input = element("input", "");
-    input.type = "file";
-    input.hidden = true;
-    input.accept = "image/jpeg,image/png,image/webp";
-    const button = element("button", "Preview finished image", "account-button");
+  async function loadImage(name, signal) {
+    const response = await apiFetch("/capture-history/finished/" + encodeURIComponent(name),
+      {signal, cache:"no-store"});
+    if (!response.ok || response.headers.get("content-type") !== "image/jpeg") throw new Error();
+    const blob = await response.blob();
+    if (signal.aborted) throw new Error();
+    return URL.createObjectURL(blob);
+  }
+
+  function addFinished(article, name) {
+    if (!finished.has(name)) return;
+    const button = element("button", "", "finished-thumb");
     button.type = "button";
-    button.addEventListener("click", () => input.click());
-    const figure = element("div", "", "finished-preview");
-    const message = element("p", "");
-    message.setAttribute("role", "status");
-    function clear() {
-      if (previews.has(name)) URL.revokeObjectURL(previews.get(name));
-      previews.delete(name);
-      input.value = "";
-      figure.replaceChildren();
-      button.hidden = false;
-      message.textContent = "";
-    }
-    function showPreview(url) {
-      const image = element("img", "");
-      image.alt = name + " finished image preview";
-      image.onerror = () => {
-        if (previews.get(name) !== url) return;
-        clear();
-        message.textContent = "Image could not be opened. Try a JPEG, PNG or WebP.";
-      };
-      image.src = url;
-      const remove = element("button", "Remove preview", "account-button");
-      remove.type = "button";
-      remove.addEventListener("click", clear);
-      figure.replaceChildren(image, remove);
-      button.hidden = true;
-    }
-    input.addEventListener("change", () => {
-      const file = input.files[0];
-      if (!file) return;
-      clear();
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-        message.textContent = "Choose a JPEG, PNG or WebP export.";
-        return;
+    button.setAttribute("aria-label", "View " + name + " finished image");
+    const thumb = element("img", "");
+    thumb.alt = "";
+    button.append(thumb, element("span", "View finished image"));
+    article.append(button);
+    button.disabled = true;
+    const signal = request.signal;
+    if (!images.has(name)) images.set(name, loadImage(name, signal));
+    images.get(name).then(url => {
+      if (signal.aborted) return;
+      thumb.src = url;
+      button.disabled = false;
+      button.addEventListener("click", () => {
+        byId("finished-title").textContent = name + " · Finished image";
+        fullImage.alt = name + " finished image";
+        fullImage.src = url;
+        viewer.showModal();
+      });
+    }).catch(() => {
+      if (!signal.aborted) {
+        images.delete(name);
+        button.replaceWith(element("p", "Preview unavailable. Reload to retry."));
       }
-      const url = URL.createObjectURL(file);
-      previews.set(name, url);
-      showPreview(url);
     });
-    if (previews.has(name)) showPreview(previews.get(name));
-    article.append(figure, input, button, message);
   }
 
   function qualityCard({target, stacks, scored}) {
@@ -221,7 +217,7 @@ function createObserverCollection() {
       }
       article.append(details);
     }
-    addPreview(article, target.object);
+    addFinished(article, target.object);
     return article;
   }
 
@@ -256,15 +252,20 @@ function createObserverCollection() {
   function cancel() {
     clearTimeout(timer);
     request?.abort();
+    if (viewer.open) viewer.close();
+    fullImage.removeAttribute("src");
+    finished.clear();
+    for (const pending of images.values()) pending.then(url => URL.revokeObjectURL(url)).catch(() => {});
+    images.clear();
     grid.replaceChildren();
     pages.hidden = retry.hidden = true;
     status.textContent = "";
   }
 
   async function load(start = 0) {
-    cancel();
     if (view === "quality" && sessions) return renderQuality(start);
     if (view === "history" && sessions) return renderSessions(start);
+    cancel();
     const controller = request = new AbortController();
     const params = new URLSearchParams({view, offset: start, q: query.value.trim(),
       group: group.value, rig: hostedObservatory?.rig_profile_key || ""});
@@ -272,12 +273,16 @@ function createObserverCollection() {
     try {
       const url = view === "history" ? "/capture-history/sessions" :
         view === "quality" ? "/capture-history/quality" : "/capture-history/collection?" + params;
-      const response = await apiFetch(url, {
-        signal: controller.signal, cache: "no-store",
-      });
+      const options = {signal: controller.signal, cache: "no-store"};
+      const [response, names] = await Promise.all([
+        apiFetch(url, options),
+        view === "catalogue" ? [] : apiFetch("/capture-history/finished", options)
+          .then(r => r.ok ? r.json() : []).catch(() => []),
+      ]);
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (controller.signal.aborted) return;
+      finished = new Set(Array.isArray(names) ? names : []);
       if (view === "quality") {
         sessions = data;
         return renderQuality();
@@ -311,8 +316,6 @@ function createObserverCollection() {
   function hide() {
     cancel();
     sessions = null;
-    for (const url of previews.values()) URL.revokeObjectURL(url);
-    previews.clear();
     assessment.value = "";
     night.replaceChildren();
     filter.replaceChildren();

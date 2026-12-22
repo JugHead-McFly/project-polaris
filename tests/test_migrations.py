@@ -80,6 +80,7 @@ def test_migrations_build_clean_database(tmp_path: Path):
         "capture_history",
         "legacy_capture_history",
         "library_sync_credentials",
+        "finished_previews",
         "nightly_forecasts",
         "observatories",
         "profiles",
@@ -101,7 +102,7 @@ def test_migrations_build_clean_database(tmp_path: Path):
     }
     assert "satellite_cloud_observation" in forecast_columns
     assert forecast_columns["satellite_cloud_observation"]["nullable"]
-    assert revision == "20261013_0012"
+    assert revision == "20261222_0013"
 
 
 def test_forecast_horizon_migration_backfills_existing_snapshot(tmp_path: Path):
@@ -232,6 +233,7 @@ def test_postgresql_migration_enables_forced_tenant_rls():
         "captures",
         "capture_history",
         "library_sync_credentials",
+        "finished_previews",
         "nightly_forecasts",
         "capture_analyses",
         "profiles",

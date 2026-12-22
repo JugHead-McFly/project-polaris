@@ -35,6 +35,11 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
         plans++;
         return route.fulfill({json:{schedule:{decision:"Proceed", blocks:[]}}});
       }
+      if (url.pathname === "/capture-history/finished") return route.fulfill({json:["M31"]});
+      if (url.pathname === "/capture-history/finished/M31") {
+        assert.equal(route.request().headers().authorization, "Bearer fake");
+        return route.fulfill({body:fs.readFileSync(path.join(root,"polaris-north-star.png")),contentType:"image/jpeg"});
+      }
       if (url.pathname === "/capture-history/quality") {
         const quality = {quality_score:85,confidence:"high",star_sample_count:50,advice:"Review focus.",
           median_fwhm:1.9,sharpness_points:26,roundness_points:21,signal_points:19,uniformity_points:10,clipping_points:9};
@@ -60,6 +65,14 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.goto("http://localhost/operator/portfolio");
     const grid = page.locator("#collection-grid");
     await grid.getByText("Andromeda Galaxy").waitFor();
+    async function checkFinished() {
+      assert.equal(await grid.locator('input[type="file"]').count(),0);
+      await grid.getByRole("button",{name:"View M31 finished image"}).first().click();
+      await page.locator("#finished-viewer[open]").waitFor();
+      await page.locator("#finished-image").evaluate(img => img.decode());
+      await page.locator("#finished-close").click();
+    }
+    await checkFinished();
     assert.equal(plans, 0);
     assert.deepEqual(await page.evaluate(() => window.sessionOptions), {persistSession:true,autoRefreshToken:true});
     assert.equal(await page.locator("#hosted-feedback-panel").count(), 0);
@@ -94,6 +107,7 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     assert.equal(await grid.locator("article").count(), 24);
     assert.match(await grid.innerText(), /1:30 AM/);
     assert.match(await grid.innerText(), /Gain 60/);
+    await checkFinished();
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({width,height:850});
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -119,14 +133,8 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     assert.equal(await grid.locator(".quality-component:visible").count(), 5);
     await grid.getByLabel("About Sharpness").first().click();
     await page.locator("#quality-info-close").click();
-    const writes = [];
-    page.on("request", r => { if (r.method() !== "GET") writes.push(r.method()); });
-    await grid.locator("input[type=file]").first().setInputFiles({name:"finished.png",mimeType:"image/png",
-      buffer:fs.readFileSync(path.join(root,"polaris-north-star.png"))});
-    await grid.locator(".finished-preview img").waitFor();
+    await checkFinished();
     assert.match(await grid.innerText(), /85 . 100/);
-    assert.deepEqual(writes, []);
-    await grid.getByText("Remove preview").click();
     await page.selectOption("#assessment-filter","pending");
     assert.equal(await grid.locator("article").count(),1);
     await grid.getByText("Not scored").waitFor();

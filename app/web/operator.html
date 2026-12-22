@@ -355,7 +355,7 @@
               <select id="session-filter"></select>
             </label>
           </div>
-          <p id="quality-guide" class="panel-intro" hidden>Scores describe individual telescope stacks. Compare the same target across nights. A finished image preview stays in this tab and does not affect the score.</p>
+          <p id="quality-guide" class="panel-intro" hidden>Scores describe individual telescope stacks. Compare the same target across nights. Finished images are shown separately and do not affect the score.</p>
           <p id="collection-status" role="status"></p>
           <button type="button" class="account-button" id="collection-retry" hidden>Try again</button>
           <div id="collection-grid"></div>
@@ -1249,6 +1249,15 @@
           <p id="image-dialog-analysis">Quality analysis is unavailable.</p>
         </section>
       </div>
+    </dialog>
+
+    <dialog id="finished-viewer" aria-labelledby="finished-title">
+      <div class="collection-heading">
+        <h2 id="finished-title"></h2>
+        <button type="button" id="finished-close" class="account-button">Close</button>
+      </div>
+      <img id="finished-image" alt="">
+      <p class="panel-intro">Latest finished image for this target across all nights.</p>
     </dialog>
 
     <dialog class="quality-info-dialog" id="quality-info-dialog" aria-labelledby="quality-info-title">

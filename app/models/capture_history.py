@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, Uuid
+from sqlalchemy import LargeBinary, Column, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, Uuid
 from app.database.database import Base
 from app.models.hosted import utc_now
 
@@ -19,6 +19,14 @@ class HostedCaptureSession(Base):
     integration_seconds = Column(Float, nullable=False)
     evidence_hash = Column(String(64), nullable=False)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class FinishedPreview(Base):
+    __tablename__ = "finished_previews"
+    user_id = Column(Uuid, ForeignKey("profiles.user_id", ondelete="CASCADE"), primary_key=True)
+    target = Column(String(100), primary_key=True)
+    digest = Column(String(64), nullable=False)
+    jpeg = Column(LargeBinary, nullable=False)
 
 
 class LibrarySyncCredential(Base):
