@@ -90,6 +90,7 @@ test('plan loading and errors never become empty history and superseded requests
   let resolveRequest, rejectRequest, current = true;
   const run = {current: () => current, request: () => new Promise((resolve, reject) => {resolveRequest = resolve; rejectRequest = reject;}), finish: () => {}};
   const load = vm.runInNewContext(code + '\nloadHostedTonight;', {
+    hostedSession: null, hostedPlanRequest: 0, obstructionSpots: null,
     targetArtPreviewMode: false, loadingRun: null, latestHostedTonightData: {},
     loadingCoordinator: {begin: () => run}, setHostedRefreshState: () => {}, showHostedTonight: () => {},
     setText: (id, value) => labels[id] = value, byId: () => ({checked: false}),

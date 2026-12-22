@@ -23,14 +23,23 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
         signOut: async ({scope}) => localStorage.setItem("signedOut", scope),
       }})};
     });
-    let plans = 0;
-    await page.route("**/*", route => {
+    let plans = 0, homeWrites = 0;
+    const sites = [{id:"home", name:"Test site", latitude:33, longitude:-112, timezone_name:"America/Phoenix"}];
+    await page.context().route("**/*", route => {
       const url = new URL(route.request().url());
       if (url.pathname.startsWith("/operator-assets/")) {
         return route.fulfill({path:path.join(root, url.pathname.slice(17))});
       }
       if (url.pathname.startsWith("/operator")) return route.fulfill({contentType:"text/html",body:html});
-      if (url.pathname === "/observatories") return route.fulfill({json:[{name:"Test site"}]});
+      if (url.pathname === "/observatories/home/obstruction-spots") return route.fulfill({json:[]});
+      if (url.pathname === "/sky-view/catalog") return route.fulfill({json:[{id:"M31",name:"Andromeda"}]});
+      if (url.pathname === "/observatories" && route.request().method() === "POST") {
+        const site = {...route.request().postDataJSON(), id:"camp"};
+        sites.push(site);
+        return route.fulfill({json:site});
+      }
+      if (url.pathname === "/observatories") return route.fulfill({json:sites});
+      if (url.pathname.startsWith("/observatories/") || (url.pathname === "/profile" && route.request().method() !== "GET")) homeWrites++;
       if (url.pathname === "/tonight") {
         plans++;
         return route.fulfill({json:{schedule:{decision:"Proceed", blocks:[]}}});
@@ -141,6 +150,42 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.reload();
     await grid.getByText(/85 . 100/).waitFor();
     assert.equal(plans,1);
+    await page.locator("#observer-nav").getByText("Locations").click();
+    await page.reload();
+    const locations = page.locator("#observer-locations");
+    await locations.getByText("Test site").waitFor();
+    await locations.getByText("Add location", {exact:true}).first().click();
+    await page.fill("#location-form [name=name]", "Camp");
+    await page.fill("#location-form [name=latitude]", "32");
+    await page.fill("#location-form [name=longitude]", "-111");
+    await locations.getByText("Save location").click();
+    await locations.getByText("Camp").waitFor();
+    await locations.getByText("View sky").last().click();
+    assert.equal(await locations.locator("[data-lat]").inputValue(), "32");
+    await locations.getByText(/M31 .*Andromeda/).first().waitFor();
+    const editor = locations.locator(".obstruction-editor > summary");
+    await editor.click();
+    const popup = page.waitForEvent("popup");
+    await locations.locator(".obstruction-editor a[href*=photo-reference]").click();
+    const photo = await popup;
+    photo.setDefaultTimeout(4000);
+    await photo.getByText("Mark true north (0\u00b0)").first().waitFor({state:"attached"});
+    await photo.close();
+    await locations.locator("[data-action=example]").click();
+    await editor.click();
+    await editor.click();
+    for (const width of [320,390,1440]) {
+      await page.setViewportSize({width,height:850});
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Locations overflow at " + width);
+    }
+    await locations.getByText("Edit home").click();
+    await page.locator("#home-tools-slot .obstruction-editor > summary").click();
+    await page.locator("#home-tools-slot .obstruction-editor > summary").click();
+    await page.locator("#hosted-account-cancel").click();
+    await locations.getByText("Camp").waitFor();
+    assert.equal(homeWrites,0);
+    assert.equal(plans,1);
+    await page.setViewportSize({width:390,height:850});
     await page.locator("#mobile-account-menu-button").click();
     await page.locator("#sign-out-button").click();
     await page.locator("#auth-gate").waitFor();
@@ -150,6 +195,6 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.reload();
     await page.locator("#sign-in-form").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Portfolio, Catalogue, History and Quality browser checks passed");
+    console.log("Portfolio, Catalogue, History, Quality and Locations browser checks passed");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

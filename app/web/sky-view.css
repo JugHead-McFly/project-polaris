@@ -1,0 +1,40 @@
+.sky-view { margin:1rem 0; border:1px solid #557582; border-radius:14px; background:#0d1d2c; color:#e5f0f2; }
+.sky-view summary { cursor:pointer; padding:1rem; font-weight:700; }.sky-view summary span { font-size:.8rem; color:#b6cbd2; }
+.sky-body { padding:0 1rem 1rem; }.sky-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:.7rem; }
+.sky-view label { display:block; }.sky-view input:not([type=checkbox]),.sky-view button { min-height:44px; padding:.5rem; background:#172f41; border:1px solid #7696a5; border-radius:6px; color:inherit; font:inherit; max-width:100%; }
+.sky-fields input { width:100%; box-sizing:border-box; }.sky-actions { display:flex; gap:.5rem; flex-wrap:wrap; margin:1rem 0; }.sky-view button { cursor:pointer; }
+.sky-target-picker { max-height:180px; overflow:auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:.5rem; }.sky-target-picker label { padding:.4rem; }.sky-target-picker input { width:20px; height:20px; vertical-align:middle; }
+.sky-chart { overflow-x:auto; background:#112b49; border:1px solid #6c8797; border-radius:8px; }.sky-chart svg { display:block; width:1560px; height:390px; max-width:none; }
+.sky-unknown { fill:#9cabc0; fill-opacity:.16; }.sky-silhouette { fill:#000; stroke:#d3dce3; stroke-width:1.5; }.sky-grid { stroke:#b7d1e5; stroke-opacity:.3; stroke-width:1; }.sky-tick { fill:#b9d3e2; font:11px system-ui; }.sky-cardinal { fill:#e7f4ff; font:16px system-ui; font-weight:700; }.sky-target { fill:#fff2aa; stroke:#fff; stroke-width:1; }.sky-blocked { fill:#ff9c64; }.sky-target-label { fill:#fff2aa; font:13px system-ui; }.sky-draft-line { fill:none; stroke:#ffcc66; stroke-width:2; stroke-dasharray:5 4; }.sky-draft-point { fill:#ffcc66; }
+.sky-legend { color:#c6d5dd; font-size:.9rem; }.sky-view :focus-visible { outline:3px solid #99e8d5; outline-offset:2px; }
+
+/* Shared hosted site tools */
+#observer-locations, #hosted-site-tools, #location-list article { min-width:0; overflow-wrap:anywhere; }
+#location-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); gap:14px; }
+#location-list h2, #location-form h2 { margin:6px 0; font-size:22px; }
+#location-list p:not(.eyebrow), #location-form p, #saved-obstruction-spots p, #tonight-obstruction-status { color:var(--muted); line-height:1.5; font-size:14px; }
+#observer-locations button.account-button { margin:4px 8px 4px 0; }
+#location-form { margin-top:16px; }
+#location-form :is(label,input) { min-width:0; max-width:100%; }
+#location-form input { font-size:15px; font-weight:400; }
+#hosted-site-tools details:is(.sky-view,.obstruction-editor,#survey-panel) { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); color:var(--text); padding:0; margin:16px 0; }
+#hosted-site-tools :is(.sky-view,.obstruction-editor,#survey-panel) > summary { padding:20px; font:inherit; font-weight:700; color:var(--cyan); cursor:pointer; }
+#hosted-site-tools summary span { margin-left:8px; font-size:14px; font-weight:400; color:var(--muted); }
+#saved-obstruction-spots { padding:0 20px 16px; }
+#survey-panel:has([hidden]#saved-obstruction-spots) { display:none; }
+#observer-nav[hidden] + main #tonight-obstruction-controls, .viewing-collection #tonight-obstruction-controls { display:none; }
+#tonight-obstruction-controls { margin-bottom:18px; }
+#saved-obstruction-spots label { display:block; margin:14px 0 6px; }
+:is(#hosted-site-tools,#tonight-obstruction-controls) :is(input:not([type=checkbox]),select,button) { font:inherit; font-size:14px; max-width:100%; min-width:0; padding:9px 12px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; }
+#hosted-site-tools button { color:var(--cyan); background:var(--cyan-soft); cursor:pointer; }
+#saved-obstruction-spots button { margin:4px 8px 4px 0; }
+#hosted-site-tools a { color:var(--cyan); }
+#hosted-site-tools button:hover { border-color:var(--cyan); }
+#hosted-site-tools button:disabled { opacity:.55; }
+#saved-obstruction-spots [data-delete] { color:var(--red); }
+@media (max-width:540px) {
+  #observer-nav:not([hidden]) { display:grid; grid-template-columns:repeat(3,1fr); }
+  #observer-nav a { text-align:center; justify-content:center; font-size:13px; }
+  #hosted-site-tools summary span { display:block; margin:4px 0 0; }
+  #hosted-site-tools :is(.sky-body,.obstruction-body) { padding-inline:12px; }
+}

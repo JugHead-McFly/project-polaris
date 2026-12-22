@@ -1,5 +1,109 @@
 "use strict";
 
+function createLocationsView() {
+  const list = byId("location-list");
+  const form = byId("location-form");
+  const submit = form.querySelector('[type="submit"]');
+  let sites = [], editing = null, generation = 0;
+
+  function close() {
+    generation++;
+    form.reset();
+    editing = null;
+    form.hidden = true;
+    submit.disabled = false;
+    byId("location-message").textContent = "";
+  }
+
+  function edit(site) {
+    close();
+    editing = site;
+    byId("location-heading").textContent = site ? "Edit location" : "Add location";
+    for (const input of form.querySelectorAll("input")) {
+      input.value = site?.[input.name] ?? (input.name === "timezone_name" ? sites[0]?.timezone_name || "" : "");
+    }
+    form.hidden = false;
+    form.elements.namedItem("name").focus();
+  }
+
+  function explore(site) {
+    const sky = byId("hosted-site-tools").querySelector("[data-sky-view]");
+    const fields = {lat: site.latitude, lon: site.longitude, height: site.elevation_m ?? 0, zone: site.timezone_name};
+    const changed = Object.entries(fields).some(([key, value]) => sky.querySelector("[data-" + key + "]").value !== String(value));
+    if (changed && sky.querySelector("[data-lat]").value &&
+        !window.confirm("Switch sites and clear the temporary sky sketch? Export it first to keep it.")) return;
+    if (changed) {
+      for (const [key, value] of Object.entries(fields)) sky.querySelector("[data-" + key + "]").value = value;
+      sky.querySelector("[data-lat]").dispatchEvent(new Event("input"));
+    }
+    sky.querySelector("details").open = true;
+    if (!sky.querySelector("[data-time]").value) sky.querySelector("[data-now]").click();
+    sky.querySelector("summary").focus();
+    sky.scrollIntoView({block: "start"});
+  }
+
+  function render() {
+    list.replaceChildren();
+    sites.forEach((site, index) => {
+      const card = document.createElement("article");
+      card.className = "panel";
+      const add = (tag, text, style = "") => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.className = style;
+        card.append(node);
+        return node;
+      };
+      add("p", index ? "Saved location" : "Observing home \u00b7 Used for Tonight", "eyebrow");
+      add("h2", site.name);
+      add("p", [site.latitude + "\u00b0, " + site.longitude + "\u00b0", site.timezone_name,
+        site.elevation_m != null && site.elevation_m + " m", site.bortle_class && "Bortle " + site.bortle_class
+      ].filter(Boolean).join(" \u00b7 "));
+      add("button", "View sky", "account-button").onclick = () => explore(site);
+      add("button", index ? "Edit location" : "Edit home", "account-button").onclick = () => {
+        if (index) return edit(site);
+        byId("hosted-edit-home-button").click();
+        window.scrollTo(0, 0);
+      };
+      list.append(card);
+    });
+  }
+
+  byId("location-add").onclick = () => edit(null);
+  byId("location-cancel").onclick = close;
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled || !sites.length || editing === sites[0]) return;
+    const stamp = generation;
+    const payload = {};
+    for (const input of form.querySelectorAll("input")) {
+      payload[input.name] = input.type === "number" ? (input.value ? input.valueAsNumber : null) : input.value.trim();
+    }
+    submit.disabled = true;
+    try {
+      const result = await apiFetch(editing ? "/observatories/" + encodeURIComponent(editing.id) : "/observatories", {
+        method: editing ? "PATCH" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      });
+      if (!result.ok) throw Error();
+      const saved = await result.json();
+      if (stamp !== generation) return;
+      if (editing) sites[sites.indexOf(editing)] = saved;
+      else sites.push(saved);
+      close();
+      render();
+    } catch {
+      if (stamp === generation) {
+        submit.disabled = false;
+        byId("location-message").textContent = "Save unconfirmed. Check the coordinates and time zone, then reload before retrying.";
+      }
+    }
+  });
+  return {
+    setSites(values) { close(); sites = [...values]; render(); },
+    updateHome(site) { sites[0] = site; render(); }
+  };
+}
+
 function createObserverCollection() {
   const nav = byId("observer-nav");
   const panel = byId("observer-collection");
@@ -323,6 +427,8 @@ function createObserverCollection() {
     filter.disabled = false;
     byId("collection-label").textContent = "";
     panel.hidden = nav.hidden = true;
+    byId("observer-locations").hidden = true;
+    byId("home-tools-slot").append(byId("hosted-site-tools"));
     query.value = "";
     group.value = "all";
     document.body.classList.remove("viewing-collection");
@@ -344,12 +450,18 @@ function createObserverCollection() {
       return;
     }
     view = path.split("/").pop();
-    panel.hidden = false;
     const label = current.textContent;
     document.title = "Project Polaris — " + label;
     const skip = document.querySelector(".skip-link");
     skip.href = "#collection-title";
     skip.textContent = "Skip to " + label;
+    if (view === "locations") {
+      skip.href = "#locations-title";
+      byId("observer-locations").hidden = false;
+      byId("locations-tools-slot").append(byId("hosted-site-tools"));
+      return;
+    }
+    panel.hidden = false;
     byId("collection-title").textContent = label;
     byId("collection-label").textContent = view === "portfolio" ? "My captures" : "Deep sky";
     byId("collection-group-label").hidden = view === "history" || view === "quality";

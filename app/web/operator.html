@@ -16,6 +16,11 @@
     __SUPABASE_CLIENT_SCRIPT__
     <script defer src="/operator-assets/loading.js?v=__ASSET_VERSION__"></script>
     <script defer src="/operator-assets/collection.js?v=__ASSET_VERSION__"></script>
+    <link rel="stylesheet" href="/operator-assets/obstruction-editor.css?v=__ASSET_VERSION__">
+    <script defer src="/operator-assets/obstruction-editor.js?v=__ASSET_VERSION__"></script>
+    <script defer src="/operator-assets/obstruction-spots.js?v=__ASSET_VERSION__"></script>
+    <script defer src="/operator-assets/sky-view.js?v=__ASSET_VERSION__"></script>
+    <link rel="stylesheet" href="/operator-assets/sky-view.css?v=__ASSET_VERSION__">
     <script defer src="/operator-assets/operator.js?v=__ASSET_VERSION__"></script>
   </head>
   <body id="operator-page" class="initial-load">
@@ -176,9 +181,15 @@
       <a href="/operator/catalogue">Catalogue</a>
       <a href="/operator/history">History</a>
       <a href="/operator/quality">Quality</a>
+      <a href="/operator/locations">Locations</a>
     </nav>
 
     <main class="hosted-account-main" id="hosted-account-main" hidden>
+      <section class="panel" id="tonight-obstruction-controls" hidden>
+        <label for="tonight-obstruction-spot">Local obstructions for Tonight</label>
+        <select id="tonight-obstruction-spot"><option value="">Off — local obstructions not checked</option></select>
+        <p id="tonight-obstruction-status" role="status" aria-live="polite">Off. Existing planning limits still apply.</p>
+      </section>
       <section
         class="panel hosted-account-loading"
         id="hosted-account-loading"
@@ -313,6 +324,29 @@
         </p>
       </section>
 
+      <section id="observer-locations" aria-labelledby="locations-title" hidden>
+        <div class="hosted-tonight-heading">
+          <div><p class="eyebrow">Observing sites</p><h1 id="locations-title" tabindex="-1">Locations</h1></div>
+          <button type="button" class="account-button" id="location-add">Add location</button>
+        </div>
+        <div id="location-list"></div>
+        <form class="panel" id="location-form" hidden>
+          <h2 id="location-heading">Add location</h2>
+          <p>Other locations are for Sky View. Tonight continues to use your observing home.</p>
+          <div class="collection-controls">
+            <label>Site name<input name="name" maxlength="100" required></label>
+            <label>Time zone<input name="timezone_name" placeholder="America/Phoenix" required></label>
+            <label>Latitude (degrees)<input name="latitude" type="number" min="-90" max="90" step="any" required></label>
+            <label>Longitude (west is negative)<input name="longitude" type="number" min="-180" max="180" step="any" required></label>
+            <label>Elevation (m)<input name="elevation_m" type="number" min="-500" max="9000" step="any"></label>
+            <label>Bortle class (1-9)<input name="bortle_class" type="number" min="1" max="9"></label>
+          </div>
+          <button class="account-button" type="submit">Save location</button>
+          <button class="account-button" type="button" id="location-cancel">Cancel</button>
+          <p role="status" id="location-message"></p>
+        </form>
+        <div id="locations-tools-slot"></div>
+      </section>
       <section id="observer-collection" aria-labelledby="collection-title" hidden>
         <div class="hosted-tonight-heading">
           <div><p class="eyebrow" id="collection-label"></p>
@@ -688,6 +722,16 @@
           </div>
           <p class="auth-message" id="hosted-account-message" role="status" aria-live="polite"></p>
         </form>
+        <div id="home-tools-slot">
+          <div id="hosted-site-tools">
+            <div data-sky-view></div>
+            <div data-obstruction-editor></div>
+            <details class="panel" id="survey-panel">
+              <summary>Saved setup spots <span>Observing home only</span></summary>
+              <div id="saved-obstruction-spots" hidden></div>
+            </details>
+          </div>
+        </div>
       </section>
 
       <section
@@ -1021,6 +1065,8 @@
           <h1>Potential observing sites</h1>
           <p>Save places you want to explore without replacing your observatory or sharing a home address.</p>
         </header>
+        <div data-obstruction-editor></div>
+        <div data-sky-view></div>
         <section class="panel candidate-sites-panel" aria-labelledby="candidate-sites-title">
           <div class="panel-heading">
             <div>

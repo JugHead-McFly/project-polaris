@@ -720,6 +720,16 @@ def get_moon_warning(
     )
 
 
+def get_sun_altitude_at(
+    observation_datetime: datetime,
+    observatory: Optional[ObservatoryContext] = None,
+) -> float:
+    """Unrounded geometric solar altitude, using the nightly darkness calculation."""
+    return float(_get_observer(observatory).sun_altaz(
+        to_astropy_time(observation_datetime, observatory=observatory)
+    ).alt.deg)
+
+
 @timed("darkness")
 def get_darkness_window_datetimes(
     reference_datetime: Optional[datetime] = None,
@@ -963,3 +973,47 @@ def _next_moon_events(context, observation_time):
     # share them across requests or reuse moving-body results at a new instant.
     observer = _MoonEventObserver(location=_get_location(context), timezone=context.timezone_name)
     return _next_moonrise(observer, observation_time), _next_moonset(observer, observation_time)
+
+def get_horizontal_positions_at(
+    target_name: str,
+    observation_datetimes: list,
+    observatory: Optional[ObservatoryContext] = None,
+) -> list:
+    """Unrounded true-north azimuth/altitude pairs for obstruction comparisons."""
+    if not observation_datetimes:
+        return []
+    normalized_name = target_name.strip().upper()
+    moving_target = (normalized_name in SOLAR_SYSTEM_TARGETS
+                     or is_ephemeris_target(normalized_name))
+    if not moving_target:
+        coordinate = get_target_coordinate(normalized_name)
+        if coordinate is None:
+            return [None] * len(observation_datetimes)
+        frame = AltAz(
+            obstime=Time([normalize_datetime(at, observatory).astimezone(timezone.utc)
+                          for at in observation_datetimes]),
+            location=_get_location(observatory),
+        )
+        horizontal = coordinate.transform_to(frame)
+        return list(zip(horizontal.az.deg.tolist(), horizontal.alt.deg.tolist()))
+
+    if is_ephemeris_target(normalized_name):
+        coordinates = get_ephemeris_coordinates(
+            target_name=normalized_name,
+            observation_times=observation_datetimes,
+            observatory=observatory,
+        )
+    else:
+        coordinates = [get_target_coordinate_at(normalized_name, at, observatory)
+                       for at in observation_datetimes]
+    positions = []
+    for coordinate, at in zip(coordinates, observation_datetimes):
+        if coordinate is None:
+            positions.append(None)
+        else:
+            horizontal = coordinate.transform_to(AltAz(
+                obstime=to_astropy_time(at, observatory),
+                location=_get_location(observatory),
+            ))
+            positions.append((float(horizontal.az.deg), float(horizontal.alt.deg)))
+    return positions

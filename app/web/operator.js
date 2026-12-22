@@ -54,6 +54,8 @@ let supabaseClient = null;
 let authListenerInstalled = false;
 let displayedAccountId = null;
 let hostedSession = null;
+let obstructionSpots = null;
+let hostedPlanRequest = 0;
 let hostedObservatory = null;
 let hostedProfile = null;
 let latestHostedTonightData = null;
@@ -146,7 +148,8 @@ const setMobileHeaderMenu = (open) => {
 };
 
 const observerCollection = createObserverCollection();
-const collectionPath = () => ["/operator/portfolio", "/operator/catalogue", "/operator/history", "/operator/quality"].includes(location.pathname);
+const locationsView = createLocationsView();
+const collectionPath = () => ["/operator/portfolio", "/operator/catalogue", "/operator/history", "/operator/quality", "/operator/locations"].includes(location.pathname);
 
 const alignHostedNavigation = () => {
   const hostedPath = window.location.pathname.replace(/\/$/, "") || "/operator";
@@ -160,6 +163,12 @@ const alignHostedNavigation = () => {
 };
 
 const setHostedShell = (signedIn) => {
+  if (!signedIn) { obstructionSpots?.reset(); hostedPlanRequest++; }
+  if (!signedIn) {
+    window.PolarisObstructionEditor?.resetAll();
+    window.PolarisSkyView?.resetAll();
+    locationsView.setSites([]);
+  }
   byId("auth-gate").hidden = signedIn;
   byId("hosted-account-main").hidden = !signedIn;
   byId("main-content").hidden = usesHostedAuth || signedIn;
@@ -347,6 +356,7 @@ const showHostedAccountSetup = (message = "") => {
   byId("hosted-ready-panel").hidden = true;
   byId("hosted-account-panel").hidden = false;
   byId("hosted-account-cancel").hidden = !hostedObservatory;
+  setText("hosted-account-cancel", location.pathname === "/operator/locations" ? "Back to Locations" : "Back to tonight");
   if (message) setAuthMessage(message, "hosted-account-message");
 };
 
@@ -1463,6 +1473,10 @@ const renderHostedTonight = (data) => {
 };
 
 const loadHostedTonight = async () => {
+  const requestId = ++hostedPlanRequest;
+  const spotVersion = obstructionSpots?.version;
+  const userId = hostedSession?.user?.id;
+  const current = () => requestId === hostedPlanRequest && spotVersion === obstructionSpots?.version && userId === hostedSession?.user?.id;
   if (targetArtPreviewMode) {
     showTargetArtPreview();
     return;
@@ -1474,19 +1488,29 @@ const loadHostedTonight = async () => {
   try {
     const eqEnabled = byId("hosted-eq-mode-checkbox").checked;
     const data = await run.request("Weather & plan", async signal => {
-      const response = await apiFetch(`/tonight?equatorial_mode_enabled=${eqEnabled}`, { method: "POST", cache: "no-store", signal });
-      if (response.status === 409) return null;
+      const response = await apiFetch(`/tonight?equatorial_mode_enabled=${eqEnabled}${obstructionSpots?.params() || ""}`, { method: "POST", cache: "no-store", signal });
+      if (response.status === 409 && !obstructionSpots?.params()) return null;
+      if (response.status === 409 || response.status === 422) {
+        const error = await response.json();
+        throw new Error(typeof error.detail === "string" ? error.detail : "Review the selected setup spot or choose Off.");
+      }
       if (!response.ok) throw new Error(hostedPlanFailureMessage(response.headers.get("X-Request-ID") || ""));
       return response.json();
     });
-    if (!run.current()) return;
+    if (!run.current() || !current()) return;
     if (!data) { showHostedAccountSetup("Add an observing home before building tonight's plan."); return; }
     renderHostedTonight(data);
+    obstructionSpots?.applied(data.obstruction);
     run.finish();
   } catch (error) {
-    if (run.current()) {
+    if (run.current() && current()) {
       setText("hosted-target-history", "Verified capture time unavailable");
       run.finish(error.message);
+      if (obstructionSpots?.selected && !latestHostedTonightData) {
+        dismissLoading();
+        byId("hosted-tonight-panel").hidden = true;
+        setText("tonight-obstruction-status", error.message);
+      }
     }
   } finally {
     if (loadingRun === run) setHostedRefreshState(false);
@@ -1515,6 +1539,9 @@ const loadHostedAccount = async () => {
   if (!run.current()) return;
   hostedObservatory = observatories[0] || null;
   hostedProfile = profile;
+  locationsView.setSites(observatories);
+  await obstructionSpots?.setHome(hostedObservatory?.id || null);
+  if (!run.current()) return;
   updateHostedAccountForm(profile, hostedObservatory);
   setText(
     "observatory-name",
@@ -1541,6 +1568,7 @@ const loadHostedAccount = async () => {
 };
 
 const saveHostedAccount = async (event) => {
+  const accountId = hostedSession?.user?.id;
   event.preventDefault();
   const submit = event.currentTarget.querySelector("button[type='submit']");
   submit.disabled = true;
@@ -1560,6 +1588,7 @@ const saveHostedAccount = async (event) => {
       throw new Error("Polaris could not save your profile. Please try again.");
     }
 
+    if (accountId !== hostedSession?.user?.id) return;
     const useApproximateLocation = byId("hosted-coordinates-approximate").checked;
     const latitude = Number(byId("hosted-latitude").value);
     const longitude = Number(byId("hosted-longitude").value);
@@ -1587,8 +1616,14 @@ const saveHostedAccount = async (event) => {
     if (!observatoryResponse.ok) {
       throw new Error("Polaris could not save your observing location. Check the values and try again.");
     }
-    hostedObservatory = await observatoryResponse.json();
-    hostedProfile = await profileResponse.json();
+    const savedHome = await observatoryResponse.json();
+    if (accountId !== hostedSession?.user?.id) return;
+    hostedObservatory = savedHome;
+    locationsView.updateHome(hostedObservatory);
+    await obstructionSpots?.setHome(hostedObservatory.id);
+    const savedProfile = await profileResponse.json();
+    if (accountId !== hostedSession?.user?.id) return;
+    hostedProfile = savedProfile;
     setText("hosted-account-state", "Observing home saved");
     setText(
       "hosted-account-intro",
@@ -1672,6 +1707,13 @@ const initializeHostedAuth = async () => {
   // Register immediately: Supabase emits PASSWORD_RECOVERY while it restores
   // the session embedded in a password-reset link.
   if (!authListenerInstalled) supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (hostedSession?.user?.id !== session?.user?.id) {
+      window.PolarisObstructionEditor?.resetAll();
+      window.PolarisSkyView?.resetAll();
+      locationsView.setSites([]);
+      obstructionSpots?.reset();
+      hostedPlanRequest++;
+    }
     hostedSession = session;
     if (event === "PASSWORD_RECOVERY") {
       isPasswordRecoveryFlow = true;
@@ -4538,7 +4580,12 @@ byId("hosted-edit-home-button").addEventListener("click", () => {
   updateHostedAccountForm(hostedProfile, hostedObservatory);
   showHostedAccountSetup();
 });
-byId("hosted-account-cancel").addEventListener("click", showHostedTonight);
+byId("hosted-account-cancel").addEventListener("click", () => {
+  if (location.pathname === "/operator/locations") {
+    byId("hosted-account-panel").hidden = true;
+    observerCollection.show(location.pathname);
+  } else showHostedTonight();
+});
 byId("hosted-ready-continue").addEventListener("click", loadHostedTonight);
 byId("hosted-ready-edit-home").addEventListener("click", () => {
   updateHostedAccountForm(hostedProfile, hostedObservatory);
@@ -4553,6 +4600,16 @@ byId("load-retry").addEventListener("click", () => {
 });
 
 const bootApplication = async () => {
+  window.PolarisObstructionEditor?.mountAll(document, apiFetch);
+  window.PolarisSkyView?.mountAll(document, apiFetch);
+  obstructionSpots = window.PolarisObstructionSpots?.mount(document, apiFetch, () => {
+    hostedPlanRequest++;
+    latestHostedTonightData = null;
+    setHostedRefreshState(false);
+    byId("hosted-tonight-panel").hidden = true;
+    if (!collectionPath()) dismissLoading();
+    setText("hosted-decision-message", "Setup selection changed. Refresh plan to calculate with the displayed selection.");
+  });
   if (targetArtPreviewMode) {
     showStandaloneTargetArtPreview();
     return;
