@@ -5381,6 +5381,8 @@ body.initial-load footer { display: none !important; }
   overflow-wrap: anywhere;
 }
 .collection-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#collection-grid .session-heading { grid-column: 1 / -1; margin-top: 6px; color: var(--cyan); }
+#collection-grid .collection-heading h3 { margin: 0; font-size: 1.15rem; }
 .collection-heading img { width: 82px; height: 58px; object-fit: contain; }
 #collection-grid :is(h2,p) { margin: 0; }
 #collection-grid p, #collection-status, #observer-collection small { color: var(--muted); font-size: 14px; }
@@ -5391,6 +5393,7 @@ body.initial-load footer { display: none !important; }
 .collection-state { color: var(--green); font-weight: 700; }
 #collection-pages { display: flex; justify-content: space-between; margin-block: 16px; }
 @media(max-width: 440px) {
-  #observer-nav a { padding-inline: 9px; }
+  #observer-nav { gap: 0; padding-inline: 2px; justify-content: space-evenly; }
+  #observer-nav a { padding-inline: 3px; font-size: clamp(11px, 3.5vw, 13px); }
   #observer-collection .collection-controls label { width: 100%; }
 }

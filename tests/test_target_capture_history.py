@@ -180,6 +180,22 @@ def test_reviewed_fits_counts_once_and_later_raw_takes_priority(db):
     assert library_summary(db, alice)["stack_count"] == 0
 
 
+def test_timeline_uses_observing_night_and_only_credited_stacks(db):
+    from app.services.hosted_history import session_history
+    alice = add_owner(db)
+    db.add_all([reviewed(alice), reviewed(alice, "c"), reviewed(alice, "d", "d", start="invalid")])
+    db.commit()
+    data = manifest(1)
+    data["sessions"][0].update(captured_at="2025-02-02T08:30:00Z",
+        session_name="DWARF_RAW_TELE_M27_EXP_30_GAIN_60_2025-02-02-01-30-00-000")
+    import_manifest(db, alice, CaptureManifest.model_validate(data))
+    raw, stack = session_history(db, alice)["items"]
+    assert raw["night"] == "2025-02-01" and raw["start"] == "2025-02-02T01:30:00"
+    assert raw["gain"] == "60" and raw["exposure"] == "30"
+    assert stack["kind"] == "stack" and "frames" not in stack
+    assert stack["seconds"] + raw["seconds"] == library_summary(db, alice)["targets"][0]["seconds"]
+
+
 def test_combined_time_drives_both_tabs_and_next_plan():
     from app.services.hosted_collection import collection
     with workflow() as flow, TestClient(flow.app) as client:

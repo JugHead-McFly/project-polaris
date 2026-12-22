@@ -105,16 +105,16 @@ def reviewed_stacks(rows, raw_rows):
         if proof:
             digest, start, end, seconds = proof
             key = (_identity(row.target), start, end, seconds)
-            files.setdefault(digest, {})[key] = row.target
+            files.setdefault(digest, {})[key] = row
     for references in files.values():
         if len(references) != 1:
             continue
-        ((identity, start, end, seconds), name), = references.items()
+        (identity, start, end, seconds), row = next(iter(references.items()))
         spans = windows.setdefault(identity, [])
         if any(start < b and end > a for a, b in spans):
             continue
         spans.append((start, end))
-        yield name, seconds
+        yield row, start, seconds
 
 
 def legacy_summary(db, user_id, raw_rows=None):
@@ -124,8 +124,8 @@ def legacy_summary(db, user_id, raw_rows=None):
         item = targets.setdefault(row.target, {"object": row.target, "record_count": 0})
         item["record_count"] += 1
     if raw_rows is not None:
-        for name, seconds in reviewed_stacks(rows, raw_rows):
-            item = targets[name]
+        for row, _, seconds in reviewed_stacks(rows, raw_rows):
+            item = targets[row.target]
             item["stack_seconds"] = item.get("stack_seconds", 0) + seconds
             item["stack_count"] = item.get("stack_count", 0) + 1
     return {"record_count": len(rows), "basis": "Only matched, non-overlapping FITS stacks count toward goals.",

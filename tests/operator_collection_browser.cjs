@@ -35,6 +35,12 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
         plans++;
         return route.fulfill({json:{schedule:{decision:"Proceed", blocks:[]}}});
       }
+      if (url.pathname === "/capture-history/sessions") {
+        const session = {object:"M31",night:"2026-10-06",start:"2026-10-07T01:30:00",
+          kind:"raw",seconds:3600,frames:120,filter:"Astro",camera:"TELE",exposure:"30",gain:"60"};
+        return route.fulfill({json:{targets:{M31:{object:"M31",common_name:"Andromeda Galaxy",aliases:["NGC224"]}},
+          items:[...Array(24).fill(session),{...session,kind:"stack",filter:null,night:"2026-06-01",start:"2026-06-01T20:30:00"}]}});
+      }
       if (url.pathname === "/capture-history/collection") {
         const match = url.searchParams.get("q") !== "missing";
         const row = {object:"M31",common_name:"Andromeda Galaxy",goal_hours:7,session_count:1,
@@ -75,6 +81,28 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.goto("http://localhost/operator/catalogue");
     await grid.locator("summary").waitFor();
     assert.equal(plans, 1);
+    await page.locator("#observer-nav").getByText("History").click();
+    await grid.getByText("Night of Oct 6, 2026").waitFor();
+    assert.equal(await grid.locator("article").count(), 24);
+    assert.match(await grid.innerText(), /1:30 AM/);
+    assert.match(await grid.innerText(), /Gain 60/);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({width,height:850});
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.locator("#collection-next").click();
+    await grid.getByText("Reviewed FITS stack").waitFor();
+    await page.selectOption("#session-filter","Astro");
+    assert.equal(await grid.locator("article").count(),24);
+    await page.selectOption("#session-kind","stack");
+    assert.equal(await grid.locator("article").count(),1);
+    await page.fill("#collection-query","NGC 224");
+    assert.equal(await grid.locator("article").count(),1);
+    await page.selectOption("#session-night","2026-10-06");
+    await page.getByText(/No matches. Try/).waitFor();
+    await page.reload();
+    await grid.getByText("Night of Oct 6, 2026").waitFor();
+    assert.equal(plans,1);
     await page.locator("#mobile-account-menu-button").click();
     await page.locator("#sign-out-button").click();
     await page.locator("#auth-gate").waitFor();
@@ -84,6 +112,6 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.reload();
     await page.locator("#sign-in-form").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Portfolio and Catalogue browser checks passed");
+    console.log("Portfolio, Catalogue and History browser checks passed");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

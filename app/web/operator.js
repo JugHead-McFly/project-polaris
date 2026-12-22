@@ -146,7 +146,7 @@ const setMobileHeaderMenu = (open) => {
 };
 
 const observerCollection = createObserverCollection();
-const collectionPath = () => ["/operator/portfolio", "/operator/catalogue"].includes(location.pathname);
+const collectionPath = () => ["/operator/portfolio", "/operator/catalogue", "/operator/history"].includes(location.pathname);
 
 const alignHostedNavigation = () => {
   const hostedPath = window.location.pathname.replace(/\/$/, "") || "/operator";

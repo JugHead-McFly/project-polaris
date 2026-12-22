@@ -204,6 +204,13 @@ def test_observer_collection_aliases_filters_and_account_boundary(db):
     with TestClient(app) as client:
         url = "/capture-history/collection"
         portfolio = client.get(url, params={"view": "portfolio", "q": "Andromeda"}).json()
+        timeline = client.get("/capture-history/sessions")
+        assert "no-store" in timeline.headers["cache-control"]
+        captures = timeline.json()["items"]
+        assert len(captures) == 2 and {r["object"] for r in captures} == {"M31"}
+        assert sum(r["seconds"] for r in captures) == portfolio["seconds"]
+        assert "source_key" not in timeline.text and "session_name" not in timeline.text
+        assert "evidence_hash" not in timeline.text
         assert portfolio["total"] == 1
         item = portfolio["items"][0]
         assert item["object"] == "M31"
@@ -212,6 +219,7 @@ def test_observer_collection_aliases_filters_and_account_boundary(db):
         catalog = client.get(url, params={"view": "catalogue", "q": "NGC 224", "group": "messier"}).json()
         assert catalog["items"][0] == item
         app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(user_id=bob)
+        assert client.get("/capture-history/sessions").json() == {"items": [], "targets": {}}
         assert client.get(url + "?view=portfolio").json()["total"] == 0
         assert client.get(url + "?view=catalogue&group=mine").json()["total"] == 0
         assert client.get(url + "?view=catalogue&offset=-1").status_code == 422

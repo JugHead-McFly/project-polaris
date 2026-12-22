@@ -66,6 +66,68 @@ function createObserverCollection() {
     return article;
   }
 
+  const night = byId("session-night");
+  const kind = byId("session-kind");
+  const filter = byId("session-filter");
+  const dateLabel = date => new Date(date + "T12:00:00").toLocaleDateString("en-US",
+    {month:"short", day:"numeric", year:"numeric"});
+  let sessions;
+
+  function sessionCard(row) {
+    const target = sessions.targets[row.object];
+    const article = element("article", "", "hosted-schedule-block");
+    const heading = element("div", "", "collection-heading");
+    const title = element("div", "");
+    title.append(element("h3", row.object));
+    if (target.common_name && target.common_name !== row.object) title.append(element("strong", target.common_name));
+    heading.append(title, buildTargetIllustrationSvg(target));
+    const hour = Number(row.start.slice(11, 13));
+    const time = (hour % 12 || 12) + row.start.slice(13, 16) + (hour < 12 ? " AM" : " PM");
+    article.append(element("p", dateLabel(row.start.slice(0, 10)) + " \u00b7 " + time), heading,
+      element("strong", duration(row.seconds) + " integration", "collection-state"));
+    if (row.kind === "stack") {
+      article.append(element("p", "Reviewed FITS stack"));
+    } else {
+      article.append(element("p", row.frames.toLocaleString() + " frames \u00b7 " + row.filter));
+      if (row.camera) article.append(element("p", [row.camera === "TELE" ? "Telephoto" : "Wide",
+        Number(row.exposure) + " sec", "Gain " + row.gain].join(" \u00b7 ")));
+    }
+    return article;
+  }
+
+  function renderSessions(start = 0) {
+    if (!sessions) return;
+    const key = value => value.toLowerCase().replace(/[\s-]/g, "");
+    const search = key(query.value);
+    const rows = sessions.items.filter(row => {
+      if (night.value && night.value !== row.night || kind.value && kind.value !== row.kind ||
+          filter.value && filter.value !== row.filter) return false;
+      const target = sessions.targets[row.object];
+      return !search || [row.object, target.common_name, ...target.aliases].some(name => name && key(name).includes(search));
+    });
+    const nights = new Set(rows.map(row => row.night)).size;
+    const seconds = rows.reduce((sum, row) => sum + row.seconds, 0);
+    byId("collection-label").textContent = nights + (nights === 1 ? " night" : " nights") +
+      " \u00b7 " + rows.length + (rows.length === 1 ? " capture" : " captures") + " \u00b7 " + duration(seconds);
+    offset = start;
+    const end = Math.min(start + 24, rows.length);
+    grid.replaceChildren();
+    let previousNight;
+    for (const row of rows.slice(start, end)) {
+      if (row.night !== previousNight) {
+        grid.append(element("h2", "Night of " + dateLabel(row.night), "eyebrow session-heading"));
+        previousNight = row.night;
+      }
+      grid.append(sessionCard(row));
+    }
+    status.textContent = rows.length ? (start + 1) + "\u2013" + end + " of " + rows.length +
+      " \u00b7 Newest first \u00b7 Arizona time" : sessions.items.length ?
+      "No matches. Try a different target, night or filter." : "No captures yet.";
+    pages.hidden = !start && end >= rows.length;
+    byId("collection-prev").disabled = !start;
+    byId("collection-next").disabled = end >= rows.length;
+  }
+
   function cancel() {
     clearTimeout(timer);
     request?.abort();
@@ -76,17 +138,26 @@ function createObserverCollection() {
 
   async function load(start = 0) {
     cancel();
+    if (view === "history" && sessions) return renderSessions(start);
     const controller = request = new AbortController();
     const params = new URLSearchParams({view, offset: start, q: query.value.trim(),
       group: group.value, rig: hostedObservatory?.rig_profile_key || ""});
-    status.textContent = "Loading targets…";
+    status.textContent = view === "history" ? "Loading captures..." : "Loading targets...";
     try {
-      const response = await apiFetch("/capture-history/collection?" + params, {
+      const response = await apiFetch(view === "history" ? "/capture-history/sessions" : "/capture-history/collection?" + params, {
         signal: controller.signal, cache: "no-store",
       });
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (controller.signal.aborted) return;
+      if (view === "history") {
+        sessions = data;
+        const nights = new Set(data.items.map(row => row.night));
+        night.replaceChildren(new Option("All nights", ""), ...Array.from(nights, d => new Option(dateLabel(d), d)));
+        const filters = new Set(data.items.map(row => row.filter).filter(Boolean));
+        filter.replaceChildren(new Option("All filters", ""), ...Array.from(filters, f => new Option(f, f)));
+        return renderSessions();
+      }
       offset = start;
       const end = start + data.items.length;
       grid.replaceChildren(...data.items.map(card));
@@ -107,6 +178,12 @@ function createObserverCollection() {
 
   function hide() {
     cancel();
+    sessions = null;
+    night.replaceChildren();
+    filter.replaceChildren();
+    kind.value = "";
+    filter.disabled = false;
+    byId("collection-label").textContent = "";
     panel.hidden = nav.hidden = true;
     query.value = "";
     group.value = "all";
@@ -137,6 +214,9 @@ function createObserverCollection() {
     skip.textContent = "Skip to " + label;
     byId("collection-title").textContent = label;
     byId("collection-label").textContent = view === "portfolio" ? "My captures" : "Deep sky";
+    byId("collection-group-label").hidden = view === "history";
+    for (const select of [night, kind, filter]) select.parentElement.hidden = view !== "history";
+    if (view === "history") byId("collection-label").textContent = "Capture log";
     group.querySelector('[value="mine"]').hidden = view === "portfolio";
     group.querySelector('[value="other"]').hidden = view === "catalogue";
     load();
@@ -158,8 +238,14 @@ function createObserverCollection() {
     if (!nav.hidden && [...nav.querySelectorAll("a")].some(link => link.pathname === location.pathname)) navigate(location.pathname);
   });
   query.addEventListener("input", () => {
+    if (view === "history") return renderSessions();
     cancel();
     timer = setTimeout(() => load(), 250);
+  });
+  for (const select of [night, kind, filter]) select.addEventListener("change", () => {
+    filter.disabled = kind.value === "stack";
+    if (filter.disabled) filter.value = "";
+    renderSessions();
   });
   group.addEventListener("change", () => load());
   retry.addEventListener("click", () => load());
