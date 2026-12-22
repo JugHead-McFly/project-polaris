@@ -56,7 +56,6 @@ let displayedAccountId = null;
 let hostedSession = null;
 let hostedObservatory = null;
 let hostedProfile = null;
-let hostedRecommendationRunId = null;
 let latestHostedTonightData = null;
 let hostedSecondaryDetailsExpanded = false;
 let rigProfiles = [];
@@ -175,8 +174,6 @@ const setHostedShell = (signedIn) => {
     observerCollection.hide();
     dismissLoading();
     setMobileHeaderMenu(false);
-    byId("hosted-feedback-panel").hidden = true;
-    hostedRecommendationRunId = null;
     setText("hosted-plan-message", "");
     setText("data-updated", "");
   }
@@ -388,7 +385,6 @@ const showTargetArtPreview = () => {
   observerCollection.hide();
   byId("hosted-tonight-panel").hidden = true;
   byId("target-art-preview").hidden = false;
-  byId("hosted-feedback-panel").hidden = true;
   document.body.classList.add("target-art-preview-mode");
   setText("observatory-name", "Artwork preview");
   setText("hosted-plan-message", "");
@@ -1360,11 +1356,6 @@ const renderForecastAgreement = (agreement) => {
 };
 
 const renderHostedTonight = (data) => {
-  byId("hosted-feedback-yes").classList.remove("selected");
-  byId("hosted-feedback-no").classList.remove("selected");
-  byId("hosted-feedback-detail").hidden = true;
-  byId("hosted-feedback-reason").value = "";
-  setText("hosted-feedback-message", "");
   renderLibraryHistory(data.capture_history);
   latestHostedTonightData = data;
   const schedule = data.schedule || {};
@@ -1459,8 +1450,6 @@ const renderHostedTonight = (data) => {
   renderHostedSchedule(schedule);
 
   setHardStopDetailsVisibility(decision);
-  hostedRecommendationRunId = data.recommendation_run_id || null;
-  byId("hosted-feedback-panel").hidden = !hostedRecommendationRunId;
   setText(
     "hosted-plan-message",
     `Plan refreshed ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`,
@@ -1501,44 +1490,6 @@ const loadHostedTonight = async () => {
     }
   } finally {
     if (loadingRun === run) setHostedRefreshState(false);
-  }
-};
-
-const saveHostedPlanFeedback = async (useful, reason = null) => {
-  if (!hostedRecommendationRunId) return;
-
-  const yesButton = byId("hosted-feedback-yes");
-  const noButton = byId("hosted-feedback-no");
-  const saveNoteButton = byId("hosted-feedback-save-note");
-  yesButton.disabled = true;
-  noButton.disabled = true;
-  saveNoteButton.disabled = true;
-  setText("hosted-feedback-message", "Saving your response…");
-
-  try {
-    const response = await apiFetch(
-      `/recommendations/${hostedRecommendationRunId}/feedback`,
-      {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ useful, reason }),
-      },
-    );
-    if (!response.ok) {
-      throw new Error("Polaris could not save your response. Please try again.");
-    }
-    yesButton.classList.toggle("selected", useful);
-    noButton.classList.toggle("selected", !useful);
-    setText(
-      "hosted-feedback-message",
-      reason ? "Thank you—your note was saved." : "Thank you—your response was saved.",
-    );
-  } catch (error) {
-    setText("hosted-feedback-message", error.message);
-  } finally {
-    yesButton.disabled = false;
-    noButton.disabled = false;
-    saveNoteButton.disabled = false;
   }
 };
 
@@ -1716,6 +1667,7 @@ const initializeHostedAuth = async () => {
   supabaseClient ||= window.supabase.createClient(
     authConfig.supabaseUrl,
     authConfig.supabasePublishableKey,
+    { auth: { persistSession: true, autoRefreshToken: true } },
   );
   // Register immediately: Supabase emits PASSWORD_RECOVERY while it restores
   // the session embedded in a password-reset link.
@@ -1745,7 +1697,7 @@ const initializeHostedAuth = async () => {
   if (!run.current()) return;
   const { data, error } = result;
   if (error) {
-    setAuthMessage("Polaris could not complete the secure invitation link. Please request a new invitation.");
+    setAuthMessage("Polaris could not restore your session. Please sign in again.");
   }
   await handleHostedSession(data?.session || null);
 };
@@ -1789,7 +1741,7 @@ const requestPasswordReset = async () => {
     if (error) {
       throw new Error(error.message || "Polaris could not send a reset link. Please try again later.");
     }
-    setAuthMessage("Check your email for the reset link. If this is your first visit, use Doug's original invitation link instead.");
+    setAuthMessage("Check your email for the reset link.");
   } catch (error) {
     setAuthMessage(error.message);
   } finally {
@@ -1828,7 +1780,7 @@ const acceptInvitation = async (event) => {
 };
 
 const signOut = async () => {
-  if (supabaseClient) await supabaseClient.auth.signOut();
+  if (supabaseClient) await supabaseClient.auth.signOut({ scope: "local" });
   hostedObservatory = null;
   hostedProfile = null;
   await handleHostedSession(null);
@@ -4576,23 +4528,6 @@ document.addEventListener("keydown", (event) => {
     setMobileHeaderMenu(false);
     byId("mobile-account-menu-button").focus();
   }
-});
-byId("hosted-feedback-yes").addEventListener("click", () => {
-  byId("hosted-feedback-detail").hidden = true;
-  byId("hosted-feedback-reason").value = "";
-  saveHostedPlanFeedback(true);
-});
-byId("hosted-feedback-no").addEventListener("click", () => {
-  saveHostedPlanFeedback(false);
-  byId("hosted-feedback-detail").hidden = false;
-});
-byId("hosted-feedback-save-note").addEventListener("click", () => {
-  const reason = byId("hosted-feedback-reason").value.trim();
-  if (!reason) {
-    setText("hosted-feedback-message", "Add a short note first, or leave this optional field blank.");
-    return;
-  }
-  saveHostedPlanFeedback(false, reason);
 });
 byId("hosted-edit-home-button").addEventListener("click", () => {
   setMobileHeaderMenu(false);

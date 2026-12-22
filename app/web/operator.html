@@ -63,7 +63,7 @@
             </button>
             <div class="header-identity-row">
               <span class="account-email" id="account-email"></span>
-              <button class="account-button" id="sign-out-button" type="button">
+              <button class="account-button" id="sign-out-button" title="Sign out of this browser" type="button">
                 Sign out
               </button>
             </div>
@@ -114,18 +114,14 @@
 
     <section class="auth-gate panel" id="auth-gate" hidden aria-labelledby="auth-gate-title">
       <div class="auth-gate-copy">
-        <p class="eyebrow">Private alpha access</p>
         <h1 id="auth-gate-title">Sign in to Polaris</h1>
         <p>
-          Polaris uses a private account so your observatory and future
-          recommendations remain separate from every other observer's.
+          Sign in to see your observatory, capture history and nightly plan.
         </p>
       </div>
       <form class="auth-form" id="sign-in-form">
         <p class="auth-helper">
-          First time here? Open the private invitation link from Doug first.
-          Use password reset only after you have already chosen a Polaris
-          password. The first private-alpha load may take a moment.
+          Polaris will keep you signed in on this browser. Sign out on shared devices.
         </p>
         <label>
           <span>Email address</span>
@@ -187,11 +183,9 @@
         aria-labelledby="hosted-account-loading-title"
         aria-live="polite"
       >
-        <p class="eyebrow">Private alpha access</p>
         <h1 id="hosted-account-loading-title">Loading your observatory…</h1>
         <p id="hosted-account-loading-message">
-          Checking your saved observing home before building tonight's plan. The
-          first private-alpha load may take a moment.
+          Checking your saved observing home before building tonight's plan.
         </p>
         <button class="account-button" id="hosted-account-retry" type="button" hidden>
           Try again
@@ -1253,40 +1247,6 @@
         <p class="auth-message hosted-plan-message" id="hosted-plan-message" role="status" aria-live="polite"></p>
         <span id="data-updated">Weather pull time unavailable</span>
       </div>
-      <section
-        class="hosted-feedback-panel"
-        id="hosted-feedback-panel"
-        aria-labelledby="hosted-feedback-title"
-        hidden
-      >
-        <div class="hosted-feedback-prompt">
-          <span class="eyebrow">Help improve Polaris</span>
-          <strong id="hosted-feedback-title">Was this plan useful?</strong>
-        </div>
-        <div class="hosted-feedback-actions" role="group" aria-label="Rate this plan">
-          <button class="account-button" id="hosted-feedback-yes" type="button">Yes</button>
-          <button class="account-button" id="hosted-feedback-no" type="button">Not really</button>
-        </div>
-        <div class="hosted-feedback-detail" id="hosted-feedback-detail" hidden>
-          <label for="hosted-feedback-reason">
-            What made it unclear, untrustworthy, or less useful? <span>Optional</span>
-          </label>
-          <textarea
-            id="hosted-feedback-reason"
-            maxlength="500"
-            rows="3"
-            placeholder="For example: the target choice, timing, weather, Moon, local sky, or setup steps did not match what you expected."
-          ></textarea>
-          <p>Do not include passwords, sign-in links, or your exact observing address.</p>
-          <button class="account-button" id="hosted-feedback-save-note" type="button">Save note</button>
-        </div>
-        <p
-          class="auth-message hosted-feedback-message"
-          id="hosted-feedback-message"
-          role="status"
-          aria-live="polite"
-        ></p>
-      </section>
     </footer>
   </body>
 </html>

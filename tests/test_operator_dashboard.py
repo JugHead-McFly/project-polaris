@@ -227,9 +227,9 @@ def test_operator_dashboard_is_read_only_and_loads_local_assets():
     assert "Sharpness (FWHM)" in script.text
     assert "diagnostic only" in script.text
     assert "quality-info-dialog" in response.text
-    assert "Was this plan useful?" in response.text
-    assert "unclear, untrustworthy, or less useful" in response.text
-    assert "target choice, timing, weather, Moon, local sky" in response.text
+    assert "Was this plan useful?" not in response.text
+    assert "hosted-feedback" not in response.text
+    assert "saveHostedPlanFeedback" not in script.text
     assert "Individual image analysis" in response.text
     assert "renderMoonVisual" in script.text
     assert 'setText("observatory-name", data.observatory?.name' in script.text
@@ -272,12 +272,11 @@ def test_hosted_dashboard_includes_only_browser_safe_auth_config(monkeypatch):
     assert '"supabaseUrl": "https://project-ref.supabase.co"' in html
     assert '"supabasePublishableKey": "sb_publishable_test"' in html
     assert "supabase-js@2" in html
-    assert "Private alpha access" in html
+    assert "private alpha" not in html.lower() and "private-alpha" not in html.lower()
+    assert "keep you signed in on this browser" in html
+    assert "hosted-feedback" not in html and "Help improve Polaris" not in html
     assert "Set password and continue" in html
     assert "Forgot password?" in html
-    assert "First time here? Open the private invitation link from Doug first." in html
-    assert "Use password reset only after you have already chosen a Polaris" in html
-    assert "The first private-alpha load may take a moment." in html
     assert "Where do you observe from?" in html
     assert "What Polaris does" in html
     assert "What to do here" in html
@@ -340,7 +339,6 @@ def test_hosted_dashboard_includes_only_browser_safe_auth_config(monkeypatch):
     assert (
         html.index('id="hosted-plan-message"')
         < html.index('id="data-updated"')
-        < html.index('id="hosted-feedback-panel"')
     )
     assert 'class="hosted-footer-metadata"' in html
     assert (
@@ -496,8 +494,8 @@ def test_hosted_dashboard_includes_only_browser_safe_auth_config(monkeypatch):
     assert "showHostedReadyHandoff" in script
     assert "retryHostedAccountLoad" in script
     assert 'byId("hosted-account-retry").addEventListener("click", retryHostedAccountLoad)' in script
+    assert "hosted-feedback" not in script
     assert "This private invitation lets you create your Polaris password for the first time." in script
-    assert "If this is your first visit, use Doug's original invitation link instead." in script
     assert "const isFirstObservingHome = !hostedObservatory" in script
     assert 'byId("hosted-ready-continue").addEventListener("click", loadHostedTonight)' in script
     assert "firstScheduledBlock.recommended_sub_exposure_seconds" in script

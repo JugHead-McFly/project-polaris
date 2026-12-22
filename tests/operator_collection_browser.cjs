@@ -15,9 +15,12 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.addInitScript(() => {
-      window.supabase = {createClient: () => ({auth:{
-        onAuthStateChange() {}, getSession: async () => ({data:{session:{user:{id:"fake"},access_token:"fake"}}}),
-        signOut: async () => {},
+      window.supabase = {createClient: (_url, _key, options) => ({auth:{
+        onAuthStateChange() {}, getSession: async () => {
+          window.sessionOptions = options.auth;
+          return {data:{session:localStorage.getItem("signedOut") ? null : {user:{id:"fake"},access_token:"fake"}}};
+        },
+        signOut: async ({scope}) => localStorage.setItem("signedOut", scope),
       }})};
     });
     let plans = 0;
@@ -44,6 +47,8 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     const grid = page.locator("#collection-grid");
     await grid.getByText("Andromeda Galaxy").waitFor();
     assert.equal(plans, 0);
+    assert.deepEqual(await page.evaluate(() => window.sessionOptions), {persistSession:true,autoRefreshToken:true});
+    assert.equal(await page.locator("#hosted-feedback-panel").count(), 0);
     assert.match(await grid.innerText(), /6 h remaining/);
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({width,height:850});
@@ -75,6 +80,9 @@ const html = fs.readFileSync(path.join(root, "operator.html"), "utf8")
     await page.locator("#auth-gate").waitFor();
     assert.equal(await grid.innerText(), "");
     assert.equal(await page.locator("#observer-nav").isVisible(), false);
+    assert.equal(await page.evaluate(() => localStorage.getItem("signedOut")), "local");
+    await page.reload();
+    await page.locator("#sign-in-form").waitFor();
     assert.deepEqual(errors, []);
     console.log("Portfolio and Catalogue browser checks passed");
   } finally { await browser.close(); }

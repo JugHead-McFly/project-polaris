@@ -85,7 +85,7 @@ test('switching targets clears stale history, including empty, legacy-only and n
 
 test('plan loading and errors never become empty history and superseded requests cannot overwrite it', async () => {
   const source = fs.readFileSync(path.join(__dirname, '../app/web/operator.js'), 'utf8');
-  const code = source.slice(source.indexOf('const loadHostedTonight ='), source.indexOf('const saveHostedPlanFeedback ='));
+  const code = source.slice(source.indexOf('const loadHostedTonight ='), source.indexOf('const loadHostedAccount ='));
   const labels = {}, results = [];
   let resolveRequest, rejectRequest, current = true;
   const run = {current: () => current, request: () => new Promise((resolve, reject) => {resolveRequest = resolve; rejectRequest = reject;}), finish: () => {}};
