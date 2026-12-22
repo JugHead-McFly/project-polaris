@@ -1,0 +1,20 @@
+{
+    admin off
+    auto_https off
+    persist_config off
+    log {
+        level ERROR
+        output discard
+    }
+}
+
+:{$PORT:10000} {
+    # Render terminates public TLS. Use verified TLS to the one fixed origin.
+    reverse_proxy https://project-polaris-private-alpha.onrender.com {
+        header_up Host project-polaris-private-alpha.onrender.com
+        header_up -CF-*
+        header_up -CDN-Loop
+        header_up -Forwarded
+        header_down Location ^https://project-polaris-private-alpha[.]onrender[.]com/ /
+    }
+}
