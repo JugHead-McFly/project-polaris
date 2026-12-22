@@ -24,7 +24,8 @@ try {
 "@
 [IO.File]::WriteAllText((Join-Path $runtime 'Run.ps1'),$script,[Text.UTF8Encoding]::new($false))
 $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
-$action=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$runtime+'\Run.ps1"') -WorkingDirectory $runtime
+& (Join-Path $PSScriptRoot 'repair_nas_history_sync_launcher.ps1') -BuildOnly
+$action=New-ScheduledTaskAction -Execute (Join-Path $runtime 'PolarisHistorySyncSilent.exe') -WorkingDirectory $runtime
 $triggers=@((New-ScheduledTaskTrigger -AtLogOn -User $user),(New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 365)))
 $settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 4) -StartWhenAvailable
 $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
